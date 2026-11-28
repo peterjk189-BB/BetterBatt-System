@@ -179,3 +179,147 @@ export function computeSalesReport(data: SalesData, year: number, week: number, 
     topCustomers,
   };
 }
+
+// ---------------------------------------------------------------------------------------------
+// "This week" tab: everything that happened in one week, line by line.
+
+export type DInvoice = SInvoice & { invoice_number: number | null; total: number | null; bill_to_name?: string | null };
+export type DInvoiceLine = SInvoiceLine & {
+  description: string | null;
+  qty: number | null;
+  invoices: (SInvoiceLine["invoices"] & { invoice_number: number | null; bill_to_name?: string | null; customers: { name: string | null } | null }) | null;
+};
+export type DProject = {
+  id: string;
+  quote_number: number;
+  revision_letter?: string | null;
+  entry_date: string | null;
+  accepted_at: string | null;
+  outcome: string | null;
+  archived: boolean | null;
+  site: string;
+  customer: string;
+  value: number;
+};
+export type DWorkOrder = SWorkOrder & {
+  wo_number: string | null;
+  subcontractors: { name: string | null } | null;
+  projects: { quote_number?: number | null; revision_letter?: string | null; site?: string; customers: { name?: string | null; category?: string | null } | null } | null;
+};
+export type DPayment = { invoice_id: string; paid_on: string | null; amount: number | null; invoices: { invoice_number: number | null; bill_to_name?: string | null; customers: { name: string | null } | null } | null };
+export type WeekData = { invoices: DInvoice[]; invoiceLines: DInvoiceLine[]; workOrders: DWorkOrder[]; projects: DProject[]; payments: DPayment[] };
+
+/** "Cash Sale — Jacob": the customer record, then the name typed on the invoice if different. */
+export function customerLabel(name?: string | null, billTo?: string | null) {
+  const c = name?.trim() || "No customer";
+  return billTo && billTo.trim() && billTo.trim() !== c ? `${c} — ${billTo.trim()}` : c;
+}
+const quoteNo = (n?: number | null, rev?: string | null) => (n ? `Q${n}${rev ? `-${rev}` : ""}` : "—");
+
+export function computeWeek(data: WeekData, start: string, end: string) {
+  const inR = (d: string | null | undefined) => !!d && d >= start && d <= end;
+  const localDay = (ts: string | null) => (ts ? ymd(new Date(ts)) : null);
+
+  // Days Monday to Sunday (a week cut at 1 Jan or 31 Dec still shows all 7 days).
+  const mon = new Date(start + "T00:00:00");
+  const back = (mon.getDay() + 6) % 7;
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() - back + i);
+    return { date: ymd(d), label: d.toLocaleDateString("en-AU", { weekday: "short", day: "numeric" }), sales: 0, count: 0 };
+  });
+
+  const invoices = data.invoices
+    .filter((i) => issued(i.status) && inR(i.invoice_date))
+    .sort((a, b) => (a.invoice_date! < b.invoice_date! ? -1 : a.invoice_date! > b.invoice_date! ? 1 : num(a.invoice_number) - num(b.invoice_number)))
+    .map((i) => ({
+      id: i.id,
+      number: i.invoice_number,
+      date: i.invoice_date!,
+      customer: customerLabel(i.customers?.name, i.bill_to_name),
+      kind: i.kind || "",
+      group: !i.project_id ? "Counter sales" : i.customers?.category === "Builder" ? "Builders" : "Private / retro fit",
+      ex: num(i.amount_ex_gst),
+      total: num(i.total),
+    }));
+  for (const i of invoices) {
+    const d = days.find((x) => x.date === i.date);
+    if (d) {
+      d.sales += i.ex;
+      if (i.kind !== "Credit") d.count += 1;
+    }
+  }
+  const drafts = data.invoices.filter((i) => i.status === "Draft" && inR(i.invoice_date));
+  const split = ["Builders", "Private / retro fit", "Counter sales"].map((g) => {
+    const rows = invoices.filter((i) => i.group === g);
+    return { group: g, ex: rows.reduce((s, i) => s + i.ex, 0), count: rows.length };
+  });
+
+  // Cash sales (same rule as the year view).
+  const woProjects = new Set(data.workOrders.filter((w) => !w.archived && w.project_id).map((w) => w.project_id!));
+  const cashMap = new Map<string, { id: string; number: number | null; date: string; customer: string; items: string[]; ex: number }>();
+  for (const l of data.invoiceLines) {
+    const inv = l.invoices;
+    if (!inv || !issued(inv.status) || !l.part_id || !inR(inv.invoice_date)) continue;
+    if (inv.project_id && woProjects.has(inv.project_id)) continue;
+    const r = cashMap.get(l.invoice_id) ?? { id: l.invoice_id, number: inv.invoice_number, date: inv.invoice_date!, customer: customerLabel(inv.customers?.name, inv.bill_to_name), items: [], ex: 0 };
+    r.items.push(`${(l.description || "Item").trim()} × ${num(l.qty)}`);
+    r.ex += num(l.line_ex);
+    cashMap.set(l.invoice_id, r);
+  }
+  const cash = [...cashMap.values()].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : num(a.number) - num(b.number)));
+
+  // Quotes created (new quotes only) and quotes accepted in the week.
+  const quotes = data.projects
+    .filter((p) => !p.archived && !p.revision_letter && inR(p.entry_date))
+    .sort((a, b) => a.quote_number - b.quote_number)
+    .map((p) => ({ id: p.id, number: quoteNo(p.quote_number, p.revision_letter), date: p.entry_date!, customer: p.customer, site: p.site, outcome: p.outcome || "Open", ex: p.value }));
+  const accepted = data.projects
+    .filter((p) => !p.archived && inR(localDay(p.accepted_at)))
+    .sort((a, b) => (a.accepted_at! < b.accepted_at! ? -1 : 1))
+    .map((p) => ({ id: p.id, number: quoteNo(p.quote_number, p.revision_letter), date: localDay(p.accepted_at)!, customer: p.customer, site: p.site, ex: p.value }));
+
+  // Jobs completed (work orders marked complete in the week), with the quote value.
+  const valueBy = new Map(data.projects.map((p) => [p.id, p.value]));
+  const jobs = data.workOrders
+    .filter((w) => !w.archived && inR(w.completed_date))
+    .sort((a, b) => (a.completed_date! < b.completed_date! ? -1 : 1))
+    .map((w) => ({
+      id: w.id,
+      number: w.wo_number || "—",
+      quote: quoteNo(w.projects?.quote_number, w.projects?.revision_letter),
+      date: w.completed_date!,
+      customer: w.projects?.customers?.name || "—",
+      builder: w.projects?.customers?.category === "Builder",
+      site: w.projects?.site || "—",
+      contractor: w.subcontractors?.name || "—",
+      ex: w.project_id ? valueBy.get(w.project_id) ?? 0 : 0,
+    }));
+
+  // Payments received (inc GST).
+  const payments = data.payments
+    .filter((p) => inR(p.paid_on))
+    .sort((a, b) => (a.paid_on! < b.paid_on! ? -1 : 1))
+    .map((p) => ({ date: p.paid_on!, invoiceId: p.invoice_id, number: p.invoices?.invoice_number ?? null, customer: customerLabel(p.invoices?.customers?.name, p.invoices?.bill_to_name), amount: num(p.amount) }));
+
+  const sum = <T>(rows: T[], f: (r: T) => number) => rows.reduce((s, r) => s + f(r), 0);
+  return {
+    days,
+    invoices,
+    drafts: { count: drafts.length, ex: sum(drafts, (i) => num(i.amount_ex_gst)), numbers: drafts.map((d) => d.invoice_number) },
+    split,
+    sales: sum(invoices, (i) => i.ex),
+    salesCount: invoices.filter((i) => i.kind !== "Credit").length,
+    cash,
+    cashEx: sum(cash, (r) => r.ex),
+    quotes,
+    quotesEx: sum(quotes, (q) => q.ex),
+    accepted,
+    acceptedEx: sum(accepted, (q) => q.ex),
+    jobs,
+    jobsEx: sum(jobs, (j) => j.ex),
+    privateJobs: jobs.filter((j) => !j.builder).length,
+    payments,
+    paymentsTotal: sum(payments, (p) => p.amount),
+  };
+}
+export type WeekDetail = ReturnType<typeof computeWeek>;

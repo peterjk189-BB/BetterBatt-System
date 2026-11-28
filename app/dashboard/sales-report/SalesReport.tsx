@@ -3,7 +3,8 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import ForceLight from "@/app/ForceLight";
 import { elementToPdf } from "@/lib/elementToPdf";
-import { computeSalesReport, isoWeekOf, lastFinishedWeek, weeksInYear, weekRange, type SalesData, type SalesReport as Report } from "@/lib/salesReport";
+import { computeSalesReport, computeWeek, isoWeekOf, lastFinishedWeek, weeksInYear, weekRange, type SalesData, type SalesReport as Report, type WeekData } from "@/lib/salesReport";
+import WeekView from "./WeekView";
 
 // Literal colours (not CSS variables) so the charts come out the same in the PDF. The page is always light, like a printout.
 const INK = "#201f1c";
@@ -22,11 +23,13 @@ const dmy = (d: Date) => d.toLocaleDateString("en-AU", { day: "numeric", month: 
 
 export default function SalesReport({
   data,
+  week: weekData,
   initialTarget,
   targetSaved,
   errors,
 }: {
   data: SalesData;
+  week: WeekData;
   initialTarget: number;
   targetSaved: boolean;
   errors: string[];
@@ -40,6 +43,8 @@ export default function SalesReport({
   const [draft, setDraft] = useState(String(initialTarget));
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  // "This week" shows everything in the week line by line; "Year to date" is the directors' dashboard.
+  const [tab, setTab] = useState<"week" | "year">("week");
   const printRef = useRef<HTMLDivElement>(null);
 
   const r = useMemo(() => computeSalesReport(data, year, week, target), [data, year, week, target]);
@@ -85,7 +90,7 @@ export default function SalesReport({
     if (!printRef.current) return;
     setBusy(true);
     try {
-      await elementToPdf(printRef.current, `sales-report-${year}-week-${week}.pdf`, "landscape");
+      await elementToPdf(printRef.current, `sales-report-${tab === "week" ? "week-detail" : "year"}-${year}-week-${week}.pdf`, tab === "week" ? "portrait" : "landscape");
     } finally {
       setBusy(false);
     }
@@ -93,11 +98,25 @@ export default function SalesReport({
 
   const rng = weekRange(year, week);
   const isCurrent = year === current.year && week === current.week;
+  const detail = useMemo(() => computeWeek(weekData, rng.start, rng.end), [weekData, rng.start, rng.end]);
+  const tabBtn = (t: "week" | "year", label: string) => (
+    <button
+      key={t}
+      onClick={() => setTab(t)}
+      className={`rounded-md px-3 py-1.5 text-sm font-medium ${tab === t ? "bg-accent text-white" : "border border-[var(--border)] text-[var(--muted)]"}`}
+    >
+      {label}
+    </button>
+  );
   const ahead = r.vsTarget !== null && r.vsTarget >= 0;
 
   return (
     <div className="space-y-3">
       <ForceLight />
+      <div className="flex flex-wrap gap-2 print:hidden">
+        {tabBtn("week", "This week")}
+        {tabBtn("year", "Year to date")}
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         <div className="flex flex-wrap items-center gap-2">
           <button onClick={() => move(-1)} className="rounded-md border border-[var(--border)] px-2.5 py-1 text-sm" aria-label="Previous week">←</button>
@@ -133,7 +152,11 @@ export default function SalesReport({
       {msg && <p className="rounded-lg border border-[#f3d48a] bg-[#fff4d6] px-3 py-2 text-sm text-[#7a5a0f] print:hidden">{msg}</p>}
 
       <div className="overflow-x-auto">
-        <div ref={printRef} className="min-w-[1000px] bg-white p-3" style={{ color: INK }}>
+        <div ref={printRef} className={`${tab === "year" ? "min-w-[1000px]" : "min-w-[720px]"} bg-white p-3`} style={{ color: INK }}>
+          {tab === "week" ? (
+            <WeekView d={detail} year={year} week={week} from={rng.mon} to={rng.sun} unfinished={isCurrent} />
+          ) : (
+          <>
           <div className="mb-2 flex items-baseline justify-between rounded px-3 py-2" style={{ background: BLUE, color: "#fff" }}>
             <h1 className="text-2xl font-bold">Sales Target / Revenue Dashboard {year}</h1>
             <span className="text-sm">Ex GST · Week {week}: {dmy(rng.mon)} to {dmy(rng.sun)}</span>
@@ -221,6 +244,8 @@ export default function SalesReport({
             invoices, leaving out deliveries to jobs that have a work order. Private jobs are work orders completed for customers who are not builders. Quotes are new quotes
             created in the week (revised quotes such as Q1125-A are not counted again).
           </p>
+          </>
+          )}
         </div>
       </div>
     </div>

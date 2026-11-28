@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { quoteTotals } from "@/lib/quoteTotals";
 import { unacceptedOptionLineIds } from "@/lib/quoteOptions";
+import { siteAddress } from "@/lib/siteAddress";
 import SalesReport from "./SalesReport";
 
 export const dynamic = "force-dynamic";
@@ -19,15 +20,16 @@ export default async function SalesReportPage() {
   if (me?.role !== "admin") redirect("/dashboard");
 
   // The server client reads every row in pages, so more than 1000 invoices are fine.
-  const [invoices, invoiceLines, workOrders, projects, projectLines, settings] = await Promise.all([
-    supabase.from("invoices").select("id, project_id, kind, amount_ex_gst, status, invoice_date, customers(name, category)"),
-    supabase.from("invoice_lines").select("invoice_id, part_id, line_ex, invoices(status, invoice_date, project_id)").not("part_id", "is", null),
-    supabase.from("work_orders").select("id, project_id, archived, completed_date, projects(customers(category))"),
-    supabase.from("projects").select("*, customers(discount_pct)"),
+  const [invoices, invoiceLines, workOrders, projects, projectLines, settings, payments] = await Promise.all([
+    supabase.from("invoices").select("id, invoice_number, project_id, kind, amount_ex_gst, total, status, invoice_date, bill_to_name, customers(name, category)"),
+    supabase.from("invoice_lines").select("invoice_id, part_id, description, qty, line_ex, invoices(invoice_number, status, invoice_date, project_id, bill_to_name, customers(name))").not("part_id", "is", null),
+    supabase.from("work_orders").select("id, wo_number, project_id, archived, completed_date, subcontractors(name), projects(quote_number, revision_letter, lot_no, address, suburb, customers(name, category))"),
+    supabase.from("projects").select("*, customers(name, discount_pct)"),
     supabase
       .from("project_lines")
       .select("*, parts(coverage_m2, supply_charge_per_pack, supply_install_rate_per_m2, price_retail, price_trade, price_regency)"),
     supabase.from("company_settings").select("*").eq("id", true).maybeSingle(),
+    supabase.from("invoice_payments").select("invoice_id, paid_on, amount, invoices(invoice_number, bill_to_name, customers(name))"),
   ]);
 
   // Quote values ex GST, the same sum as the quote page (options not accepted are left out).
@@ -37,25 +39,39 @@ export default async function SalesReportPage() {
     if (excluded.has(l.id)) continue;
     linesBy.set(l.project_id, [...(linesBy.get(l.project_id) ?? []), l]);
   }
-  const quotes = ((projects.data ?? []) as any[]).map((p) => ({
+  const projectRows = ((projects.data ?? []) as any[]).map((p) => ({
     id: p.id,
-    entry_date: p.entry_date,
-    archived: p.archived,
+    quote_number: p.quote_number,
     revision_letter: p.revision_letter ?? null,
+    entry_date: p.entry_date,
+    accepted_at: p.accepted_at ?? null,
+    outcome: p.outcome ?? null,
+    archived: p.archived,
+    site: siteAddress(p),
+    customer: p.customers?.name || "—",
     value: quoteTotals(p, linesBy.get(p.id) ?? []).ex,
   }));
+  const quotes = projectRows;
+  const woRows = ((workOrders.data ?? []) as any[]).map((w) => ({ ...w, projects: w.projects ? { ...w.projects, site: siteAddress(w.projects) } : null }));
 
   const target = Number((settings.data as any)?.annual_sales_target) || DEFAULT_TARGET;
   const targetSaved = (settings.data as any)?.annual_sales_target !== undefined;
-  const errors = [invoices, invoiceLines, workOrders, projects].filter((r) => r.error).map((r) => r.error!.message);
+  const errors = [invoices, invoiceLines, workOrders, projects, payments].filter((r) => r.error).map((r) => r.error!.message);
 
   return (
     <SalesReport
       data={{
         invoices: (invoices.data ?? []) as any,
         invoiceLines: (invoiceLines.data ?? []) as any,
-        workOrders: (workOrders.data ?? []) as any,
+        workOrders: woRows as any,
         quotes,
+      }}
+      week={{
+        invoices: (invoices.data ?? []) as any,
+        invoiceLines: (invoiceLines.data ?? []) as any,
+        workOrders: woRows as any,
+        projects: projectRows,
+        payments: (payments.data ?? []) as any,
       }}
       initialTarget={target}
       targetSaved={targetSaved}
