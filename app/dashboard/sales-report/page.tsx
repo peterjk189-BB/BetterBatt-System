@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 const DEFAULT_TARGET = 2750000;
 
-/** Directors' weekly Sales Report (replaces the QuickBooks Excel dashboard). Admin only. */
+/** Directors' weekly Sales Report (replaces the QuickBooks Excel dashboard). Admin and office users; only admins change the target. */
 export default async function SalesReportPage() {
   const supabase = await createClient();
   const {
@@ -17,7 +17,8 @@ export default async function SalesReportPage() {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
   const { data: me } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-  if (me?.role !== "admin") redirect("/dashboard");
+  if (me?.role !== "admin" && me?.role !== "office") redirect("/dashboard");
+  const canEditTarget = me?.role === "admin";
 
   // The server client reads every row in pages, so more than 1000 invoices are fine.
   const [invoices, invoiceLines, workOrders, projects, projectLines, settings, payments] = await Promise.all([
@@ -75,6 +76,7 @@ export default async function SalesReportPage() {
       }}
       initialTarget={target}
       targetSaved={targetSaved}
+      canEditTarget={canEditTarget}
       errors={errors}
     />
   );

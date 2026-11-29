@@ -26,12 +26,14 @@ export default function SalesReport({
   week: weekData,
   initialTarget,
   targetSaved,
+  canEditTarget = false,
   errors,
 }: {
   data: SalesData;
   week: WeekData;
   initialTarget: number;
   targetSaved: boolean;
+  canEditTarget?: boolean;
   errors: string[];
 }) {
   const start = useMemo(() => lastFinishedWeek(new Date()), []);
@@ -203,6 +205,8 @@ export default function SalesReport({
                     />
                     <button onClick={saveTarget} className="rounded bg-white px-2 text-sm font-medium">Save</button>
                   </span>
+                ) : !canEditTarget ? (
+                  <span className="text-right text-3xl font-bold tabular-nums">{plain(target)}</span>
                 ) : (
                   <button
                     onClick={() => {
@@ -215,7 +219,7 @@ export default function SalesReport({
                     {plain(target)}
                   </button>
                 )}
-                <span className="text-right text-xs">for {year}{!editing && <span className="print:hidden"> · tap to change</span>}</span>
+                <span className="text-right text-xs">for {year}{!editing && canEditTarget && <span className="print:hidden"> · tap to change</span>}</span>
               </div>
               <div className="flex flex-1 flex-col justify-center rounded px-3 py-2 text-right" style={{ background: ahead ? "#d7f0c9" : "#f8c9c3" }}>
                 <span className="text-left text-sm font-semibold">Revenue v target</span>

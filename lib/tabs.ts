@@ -117,7 +117,7 @@ export const ALL_TABS = [
     href: "/dashboard/sales-report",
     label: "Sales Report",
     desc: "Weekly sales v target for the directors: revenue, cash sales, quotes and top customers",
-    adminOnly: true,
+    adminOnly: false,
     group: "Insights",
   },
   { key: "users", href: "/dashboard/users", label: "Users", desc: "Invite and manage app users", adminOnly: true, group: "Admin" },
