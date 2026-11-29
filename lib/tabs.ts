@@ -95,14 +95,6 @@ export const ALL_TABS = [
     adminOnly: false,
     group: "Operations",
   },
-  {
-    key: "labour-items",
-    href: "/dashboard/labour-items",
-    label: "Labour Items",
-    desc: "Contractor pay rate schedule",
-    adminOnly: false,
-    group: "Operations",
-  },
   { key: "parts", href: "/dashboard/parts", label: "Inventory", desc: "Materials, pricing and stock on hand", adminOnly: false, group: "Operations" },
   {
     key: "reports",
