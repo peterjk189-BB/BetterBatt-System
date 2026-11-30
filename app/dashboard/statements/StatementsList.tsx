@@ -47,10 +47,13 @@ export default function StatementsList({ rows, date, needsMigration }: { rows: R
           <h1 className="text-2xl font-bold">Customer statements</h1>
           <p className="mt-1 text-sm text-[var(--muted)]">Outstanding balances by customer, aged by due date. Tick customers and send their statements in one go.</p>
         </div>
+        <div className="flex flex-wrap items-center gap-3">
+        <Link href={`/dashboard/statements/ageing?date=${date}`} className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm font-medium">Ageing report</Link>
         <label className="text-sm">
           <span className="mr-2 text-[var(--muted)]">Statement date</span>
           <input type="date" value={date} onChange={(e) => router.push(`/dashboard/statements?date=${e.target.value}`)} className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1" />
         </label>
+        </div>
       </div>
 
       {needsMigration && <p className="mt-4 rounded-lg bg-[#fff4d6] p-3 text-sm text-[#8a5a00]">Run migration 0055 in Supabase to enable the account-holder flag and the &quot;last sent&quot; log, then refresh.</p>}
