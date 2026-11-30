@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getEffectiveRole, getEffectiveSubcontractorId } from "@/lib/currentUser";
@@ -8,6 +8,12 @@ import { componentLineIds, loadBom, loadPackUnits } from "@/lib/bom";
 
 export default async function WorkOrderPage({ params }: { params: { id: string } }) {
   const supabase = await createClient();
+
+  // A supply only picking slip (migration 0111) has no work order screen: go straight to the picking slip.
+  {
+    const { data: so } = await supabase.from("work_orders").select("is_supply_order").eq("id", params.id).maybeSingle();
+    if ((so as any)?.is_supply_order) redirect(`/dashboard/work-orders/${params.id}/picking-slip`);
+  }
 
   // Contractors get a read-only view of the job plus a form to add extra items (the office approves them).
   if ((await getEffectiveRole()) === "installer") {

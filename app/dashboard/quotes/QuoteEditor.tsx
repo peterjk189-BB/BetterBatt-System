@@ -487,6 +487,24 @@ export default function QuoteEditor({
   }
 
   const isSupplyOnly = form.job_type === "SUPPLY ONLY";
+  // Supply only quotes: the picking slip opens straight from the quote (saved first so it picks up the latest lines).
+  const [openingSlip, setOpeningSlip] = useState(false);
+  async function openSupplyPickingSlip() {
+    if (!project) return;
+    setOpeningSlip(true);
+    try {
+      if (dirty) await save();
+      const res = await fetch("/api/quotes/supply-order", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ project_id: project.id }) });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || !j.work_order_id) {
+        alert(j.error || "Couldn't open the picking slip.");
+        return;
+      }
+      router.push(`/dashboard/work-orders/${j.work_order_id}/picking-slip`);
+    } finally {
+      setOpeningSlip(false);
+    }
+  }
 
   // Every customer can carry a standing discount % on their record — this was being
   // captured but never actually applied to the quote math. Now it comes straight off
@@ -1184,7 +1202,17 @@ export default function QuoteEditor({
               Email to customer
             </button>
           )}
-          {!isNew && (form.outcome !== "Complete" || isSupplyOnly) && (
+          {!isNew && isSupplyOnly && (
+            <button
+              onClick={openSupplyPickingSlip}
+              disabled={openingSlip}
+              className="rounded-lg bg-orange-500 px-4 py-2 text-sm font-medium text-white hover:bg-orange-600 disabled:opacity-60"
+              title="Pick the quote's products from the warehouse (no work order needed for supply only)"
+            >
+              {openingSlip ? "Opening..." : "Picking slip"}
+            </button>
+          )}
+          {!isNew && !isSupplyOnly && form.outcome !== "Complete" && (
             <Link
               href={`/dashboard/work-orders/new?project_id=${project!.id}`}
               className={

@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { supplyOrderIds } from "@/lib/supplyOrder";
 import WorkOrdersList from "./WorkOrdersList";
 import { getEffectiveRole } from "@/lib/currentUser";
 import { getInstallerScope } from "@/lib/installerScope";
@@ -25,7 +26,9 @@ export default async function WorkOrdersPage() {
   ]);
 
   // Contractors (and "Preview as" a contractor) only ever see their own authorised, non-archived jobs.
-  const wos = ((workOrders ?? []) as any[]).filter((w) => !scope || scope.woIds.includes(w.id));
+  // Supply only picking slips (opened from the quote) aren't work orders.
+  const supplyIds = await supplyOrderIds(supabase);
+  const wos = ((workOrders ?? []) as any[]).filter((w) => !supplyIds.has(w.id) && (!scope || scope.woIds.includes(w.id)));
   const woSet = new Set(wos.map((w) => w.id));
   // Bill-of-materials lines (tape etc.) aren't tasks: leave them out of task counts and contractor totals.
   const taskLines = ((lines ?? []) as any[]).filter((l) => !l.component_of);

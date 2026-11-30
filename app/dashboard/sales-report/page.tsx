@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { supplyOrderIds } from "@/lib/supplyOrder";
 import { createClient } from "@/lib/supabase/server";
 import { quoteTotals } from "@/lib/quoteTotals";
 import { unacceptedOptionLineIds } from "@/lib/quoteOptions";
@@ -53,7 +54,8 @@ export default async function SalesReportPage() {
     value: quoteTotals(p, linesBy.get(p.id) ?? []).ex,
   }));
   const quotes = projectRows;
-  const woRows = ((workOrders.data ?? []) as any[]).map((w) => ({ ...w, projects: w.projects ? { ...w.projects, site: siteAddress(w.projects) } : null }));
+  const supplyIds = await supplyOrderIds(supabase);
+  const woRows = ((workOrders.data ?? []) as any[]).filter((w) => !supplyIds.has(w.id)).map((w) => ({ ...w, projects: w.projects ? { ...w.projects, site: siteAddress(w.projects) } : null }));
 
   const target = Number((settings.data as any)?.annual_sales_target) || DEFAULT_TARGET;
   const targetSaved = (settings.data as any)?.annual_sales_target !== undefined;

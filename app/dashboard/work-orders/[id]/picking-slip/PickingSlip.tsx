@@ -55,7 +55,7 @@ export default function PickingSlip({
   reservedByPart,
   onDraft = {},
 }: {
-  workOrder: { id: string; wo_number: string; address: string | null; customerName: string | null; contactName?: string | null; contactPhone?: string | null; quoteNumber: string | null; deliveryDate?: string | null; invoiceNotes?: { number: string; notes: string }[]; supplierDelivery?: boolean; materialsDeliveredAt?: string | null };
+  workOrder: { id: string; wo_number: string; address: string | null; customerName: string | null; contactName?: string | null; contactPhone?: string | null; quoteNumber: string | null; deliveryDate?: string | null; invoiceNotes?: { number: string; notes: string }[]; supplierDelivery?: boolean; materialsDeliveredAt?: string | null; supplyQuoteId?: string | null };
   lines: Line[];
   reservedByPart: Record<string, number>;
   /** Shortfalls already on a draft purchase order for this job, by part. */
@@ -390,9 +390,15 @@ export default function PickingSlip({
   return (
     <div>
       <div className="flex items-center justify-between">
-        <Link href={`/dashboard/work-orders/${workOrder.id}`} className="text-sm text-[var(--muted)] hover:underline">
-          &larr; Work order WO{workOrder.wo_number}
-        </Link>
+        {workOrder.supplyQuoteId ? (
+          <Link href={`/dashboard/quotes/${workOrder.supplyQuoteId}`} className="text-sm text-[var(--muted)] hover:underline">
+            &larr; Quote {workOrder.quoteNumber}
+          </Link>
+        ) : (
+          <Link href={`/dashboard/work-orders/${workOrder.id}`} className="text-sm text-[var(--muted)] hover:underline">
+            &larr; Work order WO{workOrder.wo_number}
+          </Link>
+        )}
         <Link
           href={`/dashboard/work-orders/${workOrder.id}/picking-slip/print`}
           className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm font-medium hover:border-accent"
@@ -400,7 +406,14 @@ export default function PickingSlip({
           Print picking slip
         </Link>
       </div>
-      <h1 className="mt-1 text-2xl font-bold">Picking slip — WO{workOrder.wo_number}</h1>
+      <h1 className="mt-1 text-2xl font-bold">
+        {workOrder.supplyQuoteId ? `Picking slip — Supply only ${workOrder.wo_number}` : `Picking slip — WO${workOrder.wo_number}`}
+      </h1>
+      {workOrder.supplyQuoteId && (
+        <p className="mt-1 text-xs text-[var(--muted)]">
+          Products come from the supply only quote. Change the quote and open the picking slip from it again to update anything not yet allocated or picked.
+        </p>
+      )}
       <p className="mt-1 text-sm text-[var(--muted)]">
         {[workOrder.customerName, workOrder.address].filter(Boolean).join(" — ") || "No address on file"}
         {workOrder.quoteNumber ? ` · ${workOrder.quoteNumber}` : ""}

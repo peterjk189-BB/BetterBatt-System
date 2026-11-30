@@ -109,6 +109,9 @@ export default async function PickingSlipPage({ params }: { params: { id: string
   const { data: md } = await supabase.from("work_orders").select("materials_delivered_at").eq("id", params.id).single();
   const project = (workOrder as any).projects;
   const invoiceNotes = await invoiceNotesForWo(supabase, params.id);
+  // Supply only picking slip (migration 0111): opened from the quote, so link back there instead of to a work order.
+  const { data: so } = await supabase.from("work_orders").select("is_supply_order, project_id").eq("id", params.id).single();
+  const supplyQuoteId = (so as any)?.is_supply_order ? ((so as any).project_id as string | null) : null;
 
   // Manual returns (migration 0089); empty before it is run.
   const mrRes = await supabase.from("wo_stock_returns").select("id, part_id, multi, packs, estimated, note, created_at").eq("work_order_id", params.id).order("created_at");
@@ -130,6 +133,7 @@ export default async function PickingSlipPage({ params }: { params: { id: string
         invoiceNotes,
         supplierDelivery,
         materialsDeliveredAt: (md as any)?.materials_delivered_at ?? null,
+        supplyQuoteId,
       }}
       lines={materialLines as any}
       reservedByPart={reservedByPart}

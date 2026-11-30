@@ -1,4 +1,5 @@
 import { lineRate } from "@/lib/woRate";
+import { supplyOrderIds } from "@/lib/supplyOrder";
 import Image from "next/image";
 import { createClient } from "@/lib/supabase/server";
 import { ALL_TABS, GROUP_ACCENTS } from "@/lib/tabs";
@@ -156,7 +157,9 @@ export default async function DashboardHome() {
     kpis.push({ label: "Open quotes", value: String(openQuotesRes.count ?? 0), href: "/dashboard/quotes" });
   }
   if (showWorkOrdersKpi) {
-    kpis.push({ label: "Active work orders", value: String(activeWorkOrdersRes.count ?? 0), href: "/dashboard/work-orders" });
+    // Supply only picking slips (opened from the quote) aren't work orders.
+    const openSupply = scope ? 0 : (await supplyOrderIds(supabase, { openOnly: true })).size;
+    kpis.push({ label: "Active work orders", value: String(Math.max(0, (activeWorkOrdersRes.count ?? 0) - openSupply)), href: "/dashboard/work-orders" });
   }
   if (showPurchaseOrdersKpi) {
     kpis.push({ label: "POs awaiting delivery", value: String(posAwaitingRes.count ?? 0), href: "/dashboard/purchase-orders" });

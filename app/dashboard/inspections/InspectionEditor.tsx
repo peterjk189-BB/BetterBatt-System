@@ -1,5 +1,6 @@
 "use client";
 import { quoteLabel } from "@/lib/quoteLabel";
+import { supplyOrderIds } from "@/lib/supplyOrder";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -86,7 +87,8 @@ export default function InspectionEditor({
       .eq("archived", false)
       .order("wo_number", { ascending: false })
       .limit(400);
-    setMoveOptions(data ?? []);
+    const supplyIds = await supplyOrderIds(supabase);
+    setMoveOptions(((data ?? []) as any[]).filter((w) => !supplyIds.has(w.id)));
   }
   function applyMove() {
     const wo: any = moveOptions.find((w) => w.id === moveTo);

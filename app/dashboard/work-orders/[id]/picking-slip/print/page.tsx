@@ -30,6 +30,7 @@ export default async function PickingSlipPrintPage({ params }: { params: { id: s
     .filter((l: any) => l.part_id && l.parts?.is_stock_item !== false)
     .map((l: any) => ({ ...l, parts: { ...l.parts, pack_unit: units[l.part_id] || null } }));
   const { data: sd } = await supabase.from("work_orders").select("supplier_delivery").eq("id", params.id).single();
+  const { data: so } = await supabase.from("work_orders").select("is_supply_order").eq("id", params.id).single();
   const project = (workOrder as any).projects;
   const invoiceNotes = await invoiceNotesForWo(supabase, params.id);
 
@@ -46,6 +47,7 @@ export default async function PickingSlipPrintPage({ params }: { params: { id: s
         deliveryDate: (workOrder as any).stock_delivery_date ?? null,
         invoiceNotes,
         supplierDelivery: !!(sd as any)?.supplier_delivery,
+        supplyOrder: !!(so as any)?.is_supply_order,
       }}
       lines={materialLines as any}
     />

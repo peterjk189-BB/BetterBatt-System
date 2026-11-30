@@ -37,13 +37,16 @@ export default async function QuotePage({ params }: { params: { id: string } }) 
     archivedParts = ((data ?? []) as any[]).map((p) => ({ ...p, name: `${p.name} (archived)` }));
   }
 
+  // The hidden supply-only picking slip (migration 0111) isn't a work order: keep it out of the quote's work order list.
+  const { data: soRows } = await supabase.from("work_orders").select("id").eq("project_id", params.id).eq("is_supply_order", true);
+  const supplyIds = new Set(((soRows ?? []) as any[]).map((r) => r.id as string));
   return (
     <QuoteEditor
       project={project}
       lines={lines ?? []}
       customers={customers ?? []}
       parts={[...(parts ?? []), ...archivedParts]}
-      workOrders={(workOrders ?? []) as any}
+      workOrders={((workOrders ?? []) as any[]).filter((w) => !supplyIds.has(w.id)) as any}
       siteVisits={((siteVisitsRes as any)?.data ?? []) as any}
       isAdmin={role === "admin"}
       crmEnabled={role === "admin" || role === "office"}

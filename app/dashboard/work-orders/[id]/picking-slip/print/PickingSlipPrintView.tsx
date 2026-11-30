@@ -26,6 +26,8 @@ type WorkOrder = {
   deliveryDate?: string | null;
   invoiceNotes?: { number: string; notes: string }[];
   supplierDelivery?: boolean;
+  /** Supply only picking slip (opened from the quote). */
+  supplyOrder?: boolean;
 };
 
 export default function PickingSlipPrintView({ workOrder, lines }: { workOrder: WorkOrder; lines: Line[] }) {
@@ -77,7 +79,7 @@ export default function PickingSlipPrintView({ workOrder, lines }: { workOrder: 
               </div>
             </div>
             <div className="text-right">
-              <div className="text-sm uppercase tracking-wide text-gray-300">Work Order</div>
+              <div className="text-sm uppercase tracking-wide text-gray-300">{workOrder.supplyOrder ? "Supply only" : "Work Order"}</div>
               <div className="text-4xl font-bold">{workOrder.wo_number}</div>
             </div>
           </div>

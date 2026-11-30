@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { supplyOrderIds } from "@/lib/supplyOrder";
 import { createClient } from "@/lib/supabase/server";
 import { getEffectiveRole } from "@/lib/currentUser";
 import { emptySection, reinspectionSection, type InspectionPrefill, type SectionKey } from "@/lib/inspections";
@@ -71,7 +72,12 @@ export default async function NewInspectionPage({
       .from("work_orders")
       .select("id, wo_number, po_number, projects(address, suburb, customers(name)), subcontractors(name)")
       .eq("archived", false)
-      .order("created_at", { ascending: false }),
+      .order("created_at", { ascending: false })
+      .then(async (r: any) => {
+        // Supply only picking slips (opened from the quote) aren't jobs to inspect.
+        const supplyIds = await supplyOrderIds(supabase);
+        return { ...r, data: ((r.data ?? []) as any[]).filter((w) => !supplyIds.has(w.id)) };
+      }),
     supabase.from("swms").select("id, status, archived, work_order_id").not("work_order_id", "is", null),
     supabase
       .from("inspections")
