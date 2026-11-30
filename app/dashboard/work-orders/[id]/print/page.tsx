@@ -79,7 +79,8 @@ export default async function WorkOrderPrintPage({
   const activeContractorId = searchParams.contractor_id || distinctContractors[0]?.id || workOrder.contractor_id;
   const activeContractor = activeContractorId ? contractorMap.get(activeContractorId) : workOrder.subcontractors;
 
-  const linesForContractor = allLines.filter((l) => effectiveContractor(l)?.id === activeContractorId);
+  // No contractor picked yet: show the unassigned lines (their contractor id is undefined, the work order's is null).
+  const linesForContractor = allLines.filter((l) => (effectiveContractor(l)?.id ?? null) === (activeContractorId ?? null));
 
   const workOrderForView = { ...workOrder, subcontractors: activeContractor || workOrder.subcontractors };
 
