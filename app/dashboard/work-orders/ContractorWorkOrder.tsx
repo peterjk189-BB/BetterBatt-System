@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { lineRate } from "@/lib/woRate";
 import { woLinePacks } from "@/lib/picking";
+import { plural } from "@/lib/units";
 import JobProgressStrip from "./JobProgressStrip";
 import SharedFiles, { type SharedFile } from "./SharedFiles";
 import { jobProgress, type ProgressInspection, type ProgressSwms } from "@/lib/jobProgress";
@@ -19,6 +20,8 @@ type WoLine = {
   note: string | null;
   rate?: number | null;
   parts: { name: string; installer_rate_per_m2?: number | null; coverage_m2?: number | null; is_stock_item?: boolean | null } | null;
+  /** Bill-of-materials items for this line (e.g. tape rolls), set by the office. */
+  uses?: { name: string; qty: number; unit: string }[];
 };
 type Extra = {
   id: string;
@@ -173,7 +176,14 @@ export default function ContractorWorkOrder({
               const flat = /travel/i.test(l.parts?.name || "");
               return (
               <tr key={l.id} className="border-t border-[var(--border)]">
-                <td className="px-3 py-2">{l.parts?.name || "—"}</td>
+                <td className="px-3 py-2">
+                  {l.parts?.name || "—"}
+                  {(l.uses ?? []).map((u, j) => (
+                    <div key={j} className="mt-0.5 text-xs font-semibold">
+                      Uses: {u.name} — {u.qty} {plural(u.unit, u.qty)}
+                    </div>
+                  ))}
+                </td>
                 <td className="px-3 py-2 text-right">{flat ? "" : l.qty}</td>
                 <td className="px-3 py-2 text-right">{flat ? "" : woLinePacks(l.qty, l.parts) ?? ""}</td>
                 <td className="px-3 py-2 text-right whitespace-nowrap">{flat ? "" : money(l.rate)}</td>

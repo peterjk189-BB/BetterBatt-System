@@ -45,6 +45,29 @@ export default async function WorkOrderPage({ params }: { params: { id: string }
         }
       }
     }
+    // Bill-of-materials items (tape rolls etc.) under each line. Contractors can't read those lines themselves
+    // (they have no contractor), so fetch them with the admin client for this contractor's lines only.
+    const visibleIds = cLinesFull.filter((l) => !compIds.has(l.id)).map((l) => l.id as string);
+    if (visibleIds.length) {
+      const admin = createAdminClient();
+      const { data: compRows, error: compErr } = await admin
+        .from("work_order_lines")
+        .select("component_of, part_id, qty, parts(name, coverage_m2)")
+        .eq("work_order_id", params.id)
+        .in("component_of", visibleIds);
+      if (!compErr && compRows?.length) {
+        const units = await loadPackUnits(admin);
+        for (const l of cLinesFull) {
+          const mine = (compRows as any[]).filter((c) => c.component_of === l.id);
+          if (!mine.length) continue;
+          l.uses = mine.map((c) => {
+            const p = Array.isArray(c.parts) ? c.parts[0] : c.parts;
+            const cov = Number(p?.coverage_m2) || 0;
+            return { name: p?.name || "Item", qty: cov > 0 ? Math.ceil((Number(c.qty) || 0) / cov - 1e-9) : Number(c.qty) || 0, unit: units[c.part_id] || "pack" };
+          });
+        }
+      }
+    }
     // Optional tax invoicing: only shown to contractors the office has switched it on for.
     let invoicing: { enabled: boolean; invoices: { id: string; invoice_number: string; status: string }[] } | undefined;
     if (subId) {
