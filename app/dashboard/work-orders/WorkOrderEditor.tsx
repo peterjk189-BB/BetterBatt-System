@@ -84,6 +84,7 @@ export default function WorkOrderEditor({
   isAdmin,
   canInspect = true,
   progress,
+  skippedOptionLines = 0,
 }: {
   workOrder: WorkOrder | null;
   /** Office-only notes (work_order_internal_notes, migration 0106). Never shown to the contractor. */
@@ -99,6 +100,8 @@ export default function WorkOrderEditor({
   canInspect?: boolean;
   /** This work order's SWMS and inspections, for the job progress strip (saved work orders only). */
   progress?: { swms: ProgressSwms[]; inspections: ProgressInspection[]; siteVisits?: { id: string; visit_number: number; visit_date: string; status: string }[] };
+  /** New work orders: quote lines left out because their Option hasn't been accepted. */
+  skippedOptionLines?: number;
 }) {
   const supabase = createClient();
   const router = useRouter();
@@ -729,6 +732,16 @@ export default function WorkOrderEditor({
       {!isNew && authColumn && !authorisedAt && !workOrder!.archived && (
         <div style={{ background: "#fdecec", color: "#7f1d1d" }} className="mb-4 rounded-lg border-2 border-[#b91c1c] px-4 py-3 text-sm font-semibold">
           ⚠ Not authorised yet. The contractor can&apos;t see this job on their calendar and hasn&apos;t been emailed. Use &quot;Authorise &amp; email contractor&quot; below when it&apos;s ready.
+        </div>
+      )}
+      {isNew && skippedOptionLines > 0 && (
+        <div style={{ background: "#fff4c2", color: "#5c4d00" }} className="mb-4 rounded-lg border-2 border-[#d9b800] px-4 py-3 text-sm font-semibold">
+          ⚠ {skippedOptionLines} quote line{skippedOptionLines === 1 ? " was" : "s were"} left off because {skippedOptionLines === 1 ? "it sits" : "they sit"} in an Option that hasn&apos;t been accepted on the quote. If the customer has accepted it, tick the option as accepted on the quote first, then create the work order again.
+        </div>
+      )}
+      {workOrder && Number(form.po_value) < 0 && (
+        <div style={{ background: "#fdecec", color: "#7f1d1d" }} className="mb-4 rounded-lg border-2 border-[#b91c1c] px-4 py-3 text-sm font-semibold">
+          ⚠ P/O value is negative. This usually means no quote lines came across (for example they&apos;re all in an un-accepted Option) and only the quote&apos;s discount/adjustment did. Check the quote, then fix the P/O value or recreate the work order.
         </div>
       )}
       {isNew && dupOpen && dupes.length > 0 && (

@@ -9,20 +9,29 @@ import { pricedPart } from "@/lib/frozenPrices";
 
 const isDeliveryItem = (name: string | undefined) => /delivery/i.test(name || "");
 
+// Same total the customer saw on the quote: main lines less the customer's discount, plus the
+// quote adjustment, plus any ACCEPTED options (each with its own discount/adjustment), then GST.
 function computeQuoteTotal(
-  project: { job_type: string; quote_markup: number; price_tier?: string | null },
-  lines: { part_id: string | null; qty_m2: number; contract_rate?: number | null }[],
+  project: { job_type: string; quote_markup: number; price_tier?: string | null; option_accepted?: string[] | null; option_adjust?: Record<string, number> | null; customers?: { discount_pct?: number | null } | null },
+  lines: { part_id: string | null; qty_m2: number; contract_rate?: number | null; option_key?: string | null }[],
   partById: Record<string, { coverage_m2: number; supply_charge_per_pack: number; price_retail?: number | null; price_trade?: number | null; price_regency?: number | null; supply_install_rate_per_m2: number }>
 ) {
   const isSupplyOnly = project.job_type === "SUPPLY ONLY";
-  let chargeBeforeMarkup = 0;
-  for (const l of lines) {
+  const discountPct = Number(project.customers?.discount_pct || 0);
+  const charge = (l: (typeof lines)[number]) => {
     const part = l.part_id ? pricedPart(partById[l.part_id], l as any) : undefined;
-    if (!part) continue;
+    if (!part) return 0;
     const packs = part.coverage_m2 > 0 ? Math.ceil(l.qty_m2 / part.coverage_m2) : 0;
-    chargeBeforeMarkup += isSupplyOnly ? packs * supplyPackPrice(part, project.price_tier) : supplyInstallCharge(l.qty_m2, part, l.contract_rate);
+    return isSupplyOnly ? packs * supplyPackPrice(part, project.price_tier) : supplyInstallCharge(l.qty_m2, part, l.contract_rate);
+  };
+  const main = lines.filter((l) => !l.option_key).reduce((a, l) => a + charge(l), 0);
+  const mainDiscount = Math.round(main * (discountPct / 100) * 100) / 100;
+  let subtotal = main - mainDiscount + Number(project.quote_markup || 0);
+  for (const k of project.option_accepted ?? []) {
+    const optLines = lines.filter((l) => l.option_key === k);
+    if (!optLines.length) continue;
+    subtotal += optLines.reduce((a, l) => a + charge(l), 0) * (1 - discountPct / 100) + Number(project.option_adjust?.[k] || 0);
   }
-  const subtotal = chargeBeforeMarkup + Number(project.quote_markup || 0);
   return subtotal + subtotal * 0.1;
 }
 
@@ -47,17 +56,20 @@ export default async function NewWorkOrderPage({
   if (role !== "admin" && role !== "office") redirect("/dashboard/work-orders");
 
   let prefill = null;
+  let skippedOptionLines = 0;
   if (searchParams.project_id) {
     const [{ data: project }, { data: allLines }, excluded] = await Promise.all([
       supabase
         .from("projects")
-        .select("*")
+        .select("*, customers(discount_pct)")
         .eq("id", searchParams.project_id)
         .single(),
       supabase.from("project_lines").select("*").eq("project_id", searchParams.project_id),
       unacceptedOptionLineIds(supabase),
     ]);
     const lines = (allLines ?? []).filter((l: any) => !excluded.has(l.id));
+    // Lines left out because they sit in an Option the customer hasn't accepted (shown as a warning).
+    skippedOptionLines = (allLines ?? []).length - lines.length;
 
     if (project) {
       const partById = Object.fromEntries((parts ?? []).map((p) => [p.id, p]));
@@ -108,6 +120,7 @@ export default async function NewWorkOrderPage({
       labourItems={labourItems ?? []}
       parts={parts ?? []}
       isAdmin={role === "admin"}
+      skippedOptionLines={skippedOptionLines}
     />
   );
 }
