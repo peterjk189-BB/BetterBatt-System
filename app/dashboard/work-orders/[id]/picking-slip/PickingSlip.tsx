@@ -582,7 +582,7 @@ export default function PickingSlip({
                     {grp.length > 1 && <div className="text-xs text-[var(--muted)]">{grp.length} lines combined</div>}
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums">{qty}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{needed || "—"}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{needed ? `${needed} ${plural(l.parts.pack_unit || "pack", needed)}` : "—"}</td>
                   {supplierMode ? (
                     <>
                     <td className="px-3 py-2">

@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { loadPackUnits } from "@/lib/bom";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import WorkOrderPrintView from "./WorkOrderPrintView";
@@ -30,8 +31,20 @@ export default async function WorkOrderPrintPage({
 
   if (!workOrder) notFound();
 
-  // Bill-of-materials lines (tape etc.) are office-only materials, not contractor tasks.
-  const allLines = ((lines ?? []) as any[]).filter((l) => !l.component_of);
+  // Bill-of-materials lines (tape etc.) aren't tasks of their own: show them under their task line as "Uses ... 3 rolls".
+  const units = await loadPackUnits(supabase);
+  const comps = ((lines ?? []) as any[]).filter((l) => l.component_of);
+  const allLines = ((lines ?? []) as any[])
+    .filter((l) => !l.component_of)
+    .map((l) => ({
+      ...l,
+      uses: comps
+        .filter((c) => c.component_of === l.id)
+        .map((c) => {
+          const cov = Number(c.parts?.coverage_m2) || 0;
+          return { name: c.parts?.name || "Item", qty: cov > 0 ? Math.ceil((Number(c.qty) || 0) / cov - 1e-9) : Number(c.qty) || 0, unit: units[c.part_id] || "pack" };
+        }),
+    }));
 
   // Work out which contractor each line effectively belongs to (its own override,
   // or the work order's header contractor when it doesn't have one), and the

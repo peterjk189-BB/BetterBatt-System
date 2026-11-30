@@ -1,4 +1,5 @@
 import { quoteLabel } from "@/lib/quoteLabel";
+import { loadPackUnits } from "@/lib/bom";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { invoiceNotesForWo } from "@/lib/invoiceNotesForWo";
@@ -24,7 +25,10 @@ export default async function PickingSlipPrintPage({ params }: { params: { id: s
 
   if (!workOrder) notFound();
 
-  const materialLines = (lines ?? []).filter((l: any) => l.part_id && l.parts?.is_stock_item !== false);
+  const units = await loadPackUnits(supabase);
+  const materialLines = (lines ?? [])
+    .filter((l: any) => l.part_id && l.parts?.is_stock_item !== false)
+    .map((l: any) => ({ ...l, parts: { ...l.parts, pack_unit: units[l.part_id] || null } }));
   const { data: sd } = await supabase.from("work_orders").select("supplier_delivery").eq("id", params.id).single();
   const project = (workOrder as any).projects;
   const invoiceNotes = await invoiceNotesForWo(supabase, params.id);

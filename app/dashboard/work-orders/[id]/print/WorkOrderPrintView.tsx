@@ -6,6 +6,7 @@ import Link from "next/link";
 import { lineRate } from "@/lib/woRate";
 import { elementToPdf, pdfFileName } from "@/lib/elementToPdf";
 import { woLinePacks } from "@/lib/picking";
+import { plural } from "@/lib/units";
 
 type Line = {
   task_date: string | null;
@@ -15,6 +16,8 @@ type Line = {
   parts: { name: string; installer_rate_per_m2?: number; coverage_m2?: number | null; is_stock_item?: boolean | null } | null;
   labour_items: { code: string; description: string; contractor_rate: number } | null;
   subcontractors: { name: string } | null;
+  /** Bill-of-materials items for this line (e.g. tape rolls). */
+  uses?: { name: string; qty: number; unit: string }[];
 };
 
 type WorkOrder = {
@@ -201,6 +204,11 @@ export default function WorkOrderPrintView({ workOrder, lines }: { workOrder: Wo
                 Qty {l.qty}
                 {woLinePacks(l.qty, l.parts) != null ? ` · ${woLinePacks(l.qty, l.parts)} packs` : ""}
               </div>
+              {(l.uses ?? []).map((u, j) => (
+                <div key={j} className="mt-1 text-xs font-semibold">
+                  Uses: {u.name} — {u.qty} {plural(u.unit, u.qty)}
+                </div>
+              ))}
             </div>
           ))}
           {computed.length === 0 && <div className="py-6 text-center text-gray-400">No task lines.</div>}
@@ -221,7 +229,14 @@ export default function WorkOrderPrintView({ workOrder, lines }: { workOrder: Wo
             {computed.map((l, i) => (
               <tr key={i} className="border-b border-gray-100">
                 <td className="px-2 py-2 text-gray-500">{fmtDate(l.task_date)}</td>
-                <td className="px-2 py-2 text-gray-600">{l.parts?.name || "—"}</td>
+                <td className="px-2 py-2 text-gray-600">
+                  {l.parts?.name || "—"}
+                  {(l.uses ?? []).map((u, j) => (
+                    <div key={j} className="mt-0.5 text-xs font-semibold text-black">
+                      Uses: {u.name} — {u.qty} {plural(u.unit, u.qty)}
+                    </div>
+                  ))}
+                </td>
                 <td className="px-2 py-2">{l.note || "—"}</td>
                 <td className="px-2 py-2 text-right">{l.qty}</td>
                 <td className="px-2 py-2 text-right">{woLinePacks(l.qty, l.parts) ?? ""}</td>

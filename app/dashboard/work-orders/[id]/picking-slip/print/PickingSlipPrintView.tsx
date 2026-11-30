@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { fmtSplit, packsNeeded } from "@/lib/picking";
+import { plural } from "@/lib/units";
 
 type Line = {
   id: string;
@@ -11,7 +12,7 @@ type Line = {
   picked: boolean;
   multi_picked: number | null;
   packs_picked: number | null;
-  parts: { name: string; code: string | null; coverage_m2: number; pack_per_multi: number; stock_on_hand?: number | null };
+  parts: { name: string; code: string | null; coverage_m2: number; pack_per_multi: number; stock_on_hand?: number | null; pack_unit?: string | null };
 };
 
 type WorkOrder = {
@@ -168,7 +169,7 @@ export default function PickingSlipPrintView({ workOrder, lines }: { workOrder: 
                     {l.parts.name}
                     {packPerMulti > 1 && <span className="ml-1 font-normal text-gray-400">({packPerMulti}/multi)</span>}
                   </td>
-                  <td className="px-2 py-2 text-right font-semibold">{needed} pack{needed === 1 ? "" : "s"}</td>
+                  <td className="px-2 py-2 text-right font-semibold">{needed} {plural(l.parts.pack_unit || "pack", needed)}</td>
                   {sup ? (
                     <td className="whitespace-nowrap px-2 py-2 text-gray-400">☐ &nbsp; Qty: ______</td>
                   ) : (
