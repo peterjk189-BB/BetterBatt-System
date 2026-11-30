@@ -1,6 +1,6 @@
 -- Bill of materials: a product can "use" other stock items (components).
--- e.g. "Taping of doors and windows" (qty in LM) uses High tack tape at 1 LM of tape per LM taped;
--- set the tape's Coverage to 30 (LM per roll) and 125 LM works out as 5 rolls.
+-- e.g. "Taping of doors and windows" (qty = number of openings) uses High tack tape at 5 LM per opening;
+-- set the tape's Coverage to 30 (LM per roll) and 15 openings = 75 LM = 3 rolls.
 --
 -- On a work order each component becomes its own line (component_of = the task line it belongs to),
 -- so the picking slip, purchase order, stock and job costing pick it up like any other stock line.

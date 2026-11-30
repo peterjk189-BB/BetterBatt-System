@@ -80,7 +80,7 @@ export default function PartComponents({ partId, partName, parts }: { partId: st
         <>
           <p className="text-xs text-[var(--muted)]">
             Stock items this product uses up, per 1 unit of this product&apos;s quantity. The amount is in the item&apos;s own coverage unit.
-            E.g. taping uses 1 LM of high tack tape per LM taped; with the tape&apos;s Coverage set to 30 (LM per roll), 125 LM taped = 5 rolls.
+            E.g. Taping of doors and windows (qty = number of openings) uses 5 LM of high tack tape per opening; with the tape&apos;s Coverage set to 30 (LM per roll), 15 openings = 75 LM = 3 rolls.
             They show under the line on work orders and go onto the picking slip, purchase order and job costing. Saved straight away.
           </p>
           {rows.map((r) => {
