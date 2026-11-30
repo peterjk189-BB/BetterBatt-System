@@ -59,7 +59,12 @@ export default async function BusinessPage() {
     projects: projects.data ?? [],
     projectLines: (projectLines.data ?? []).filter((l: any) => !excluded.has(l.id)),
     workOrders: workOrders.data ?? [],
-    woLines: woLines.data ?? [],
+    // Bill-of-materials lines (tape etc.) have no date of their own: cost them on their task line's date.
+    woLines: (() => {
+      const rows = (woLines.data ?? []) as any[];
+      const dateById = new Map(rows.map((l) => [l.id, l.task_date]));
+      return rows.map((l) => (l.component_of && !l.task_date ? { ...l, task_date: dateById.get(l.component_of) ?? null } : l));
+    })(),
     invoiceLines: invoiceLines.error ? [] : invoiceLines.data ?? [],
     woReturns: woReturns.error ? [] : woReturns.data ?? [],
     labourItems: labourItems.data ?? [],

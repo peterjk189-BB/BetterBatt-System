@@ -130,7 +130,7 @@ export default async function DashboardHome() {
       : Promise.resolve({ data: [] as any[] }),
   ]);
 
-  const contractorPaymentsDue = ((unpaidLinesRes as any).data ?? []).reduce(
+  const contractorPaymentsDue = ((unpaidLinesRes as any).data ?? []).filter((l: any) => !l.component_of).reduce(
     (sum: number, l: any) =>
       sum + (Number(l.qty) || 0) * lineRate(l.rate, l.labour_items?.contractor_rate, l.parts?.installer_rate_per_m2),
     0

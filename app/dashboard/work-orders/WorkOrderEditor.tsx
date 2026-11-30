@@ -26,6 +26,8 @@ import { lineRate } from "@/lib/woRate";
 import { woLinePacks } from "@/lib/picking";
 import PartPicker from "../PartPicker";
 import { todayAU } from "@/lib/dates";
+import { componentQty, type Bom } from "@/lib/bom";
+import { plural } from "@/lib/units";
 
 type WorkOrder = {
   id: string;
@@ -60,7 +62,13 @@ type Line = {
   paid?: boolean;
   note?: string | null;
   sort_order?: number;
+  /** Bill-of-materials line (migration 0110): the task line it belongs to. */
+  component_of?: string | null;
+  component_manual?: boolean | null;
 };
+
+/** A bill-of-materials item under a task line (e.g. high tack tape under "Taping of doors and windows"). */
+type Mat = { id?: string; uid: string; parent_uid: string; part_id: string; qty: number; manual: boolean };
 
 let uidCounter = 0;
 function newUid() {
@@ -85,6 +93,8 @@ export default function WorkOrderEditor({
   canInspect = true,
   progress,
   skippedOptionLines = 0,
+  bom = {},
+  packUnits = {},
 }: {
   workOrder: WorkOrder | null;
   /** Office-only notes (work_order_internal_notes, migration 0106). Never shown to the contractor. */
@@ -102,6 +112,10 @@ export default function WorkOrderEditor({
   progress?: { swms: ProgressSwms[]; inspections: ProgressInspection[]; siteVisits?: { id: string; visit_number: number; visit_date: string; status: string }[] };
   /** New work orders: quote lines left out because their Option hasn't been accepted. */
   skippedOptionLines?: number;
+  /** Products' components (bill of materials, migration 0110). */
+  bom?: Bom;
+  /** Single-unit name per product (roll, box...), for showing component quantities. */
+  packUnits?: Record<string, string>;
 }) {
   const supabase = createClient();
   const router = useRouter();
@@ -168,6 +182,7 @@ export default function WorkOrderEditor({
   const [lineItems, setLineItems] = useState<Line[]>(
     lines.length > 0
       ? lines
+          .filter((l) => !l.component_of)
           .filter((l) => !isDeliveryItem(l.part_id ? partById[l.part_id]?.name : undefined))
           .map((l) => ({
             ...l,
@@ -183,6 +198,69 @@ export default function WorkOrderEditor({
           }))
       : []
   );
+
+  // Bill of materials: components follow their task line's qty unless the office has changed them.
+  const [mats, setMats] = useState<Mat[]>(() =>
+    lines
+      .filter((l) => l.component_of && l.part_id)
+      .map((l) => ({ id: l.id, uid: l.id || newUid(), parent_uid: l.component_of as string, part_id: l.part_id as string, qty: Number(l.qty) || 0, manual: !!l.component_manual }))
+  );
+  useEffect(() => {
+    setMats((prev) => {
+      const next: Mat[] = [];
+      for (const l of lineItems) {
+        const entries = (l.part_id && bom[l.part_id]) || [];
+        const mine = prev.filter((m) => m.parent_uid === l.uid);
+        for (const e of entries) {
+          const auto = componentQty(l.qty, e.qty_per_unit);
+          const have = mine.find((m) => m.part_id === e.component_part_id);
+          next.push(have ? (have.manual ? have : { ...have, qty: auto }) : { uid: newUid(), parent_uid: l.uid as string, part_id: e.component_part_id, qty: auto, manual: false });
+        }
+        // Keep anything the office set by hand even if the product's bill of materials changed since.
+        for (const m of mine) if (m.manual && !entries.some((e) => e.component_part_id === m.part_id)) next.push(m);
+      }
+      const same = next.length === prev.length && next.every((m, i) => m === prev[i] || (m.uid === prev[i].uid && m.qty === prev[i].qty && m.manual === prev[i].manual));
+      return same ? prev : next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lineItems]);
+  function setMatPacks(uid: string, packs: number) {
+    setMats((ms) =>
+      ms.map((m) => {
+        if (m.uid !== uid) return m;
+        const cov = Number(partById[m.part_id]?.coverage_m2) || 0;
+        return { ...m, qty: cov > 0 ? Math.max(0, packs) * cov : Math.max(0, packs), manual: true };
+      })
+    );
+  }
+  function resetMat(uid: string) {
+    setMats((ms) =>
+      ms.map((m) => {
+        if (m.uid !== uid) return m;
+        const parent = lineItems.find((l) => l.uid === m.parent_uid);
+        const e = parent?.part_id ? (bom[parent.part_id] || []).find((x) => x.component_part_id === m.part_id) : undefined;
+        return { ...m, qty: componentQty(parent?.qty ?? 0, e?.qty_per_unit ?? 0), manual: false };
+      })
+    );
+  }
+  /** The work_order_lines row for a component (no contractor, date or pay; contractors never see it). */
+  function matRow(m: Mat, parentId: string, idx: number, parentPartId: string | null) {
+    const parentName = parentPartId ? partById[parentPartId]?.name : undefined;
+    return {
+      part_id: m.part_id,
+      qty: Number(m.qty) || 0,
+      component_of: parentId,
+      component_manual: m.manual,
+      task_date: null,
+      subcontractor_id: null,
+      labour_item_id: null,
+      rate: 0,
+      completed: false,
+      paid: false,
+      note: parentName ? `For: ${parentName}` : null,
+      sort_order: 1000 + idx,
+    };
+  }
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -259,8 +337,8 @@ export default function WorkOrderEditor({
 
   // ---- Auto-save (saved work orders only) -------------------------------------------------
   // Lines are updated in place by id (never deleted and re-created), so picking-slip progress is kept.
-  const latest = useRef({ form, lineItems });
-  latest.current = { form, lineItems };
+  const latest = useRef({ form, lineItems, mats });
+  latest.current = { form, lineItems, mats };
   const savedIds = useRef<Set<string>>(new Set(lines.filter((l) => l.id).map((l) => l.id as string)));
   const notified = useRef<Set<string>>(
     new Set(lines.filter((l) => l.task_date).map((l) => `${l.subcontractor_id || workOrder?.contractor_id || ""}|${l.task_date}`))
@@ -337,7 +415,7 @@ export default function WorkOrderEditor({
   /** Writes the header and lines as they are on screen now. Returns an error message, or null. */
   async function persistExisting(): Promise<string | null> {
     if (!workOrder) return null;
-    const { form: f, lineItems: items } = latest.current;
+    const { form: f, lineItems: items, mats: matItems } = latest.current;
     if (!f.wo_number.trim()) return "Please enter a work order number.";
     const { error: hErr } = await supabase
       .from("work_orders")
@@ -357,7 +435,7 @@ export default function WorkOrderEditor({
     const nErr = await saveInternalNotes(workOrder.id, f.internal_notes);
     if (nErr) return nErr;
 
-    const keep = new Set(items.filter((l) => l.id).map((l) => l.id as string));
+    const keep = new Set<string>([...items, ...matItems].filter((l) => l.id).map((l) => l.id as string));
     const gone = Array.from(savedIds.current).filter((id) => !keep.has(id));
     if (gone.length) {
       const { error: dErr } = await supabase.from("work_order_lines").delete().in("id", gone);
@@ -401,6 +479,30 @@ export default function WorkOrderEditor({
     if (assigned.size) {
       setLineItems((prev) => prev.map((l) => (!l.id && l.uid && assigned.has(l.uid) ? { ...l, id: assigned.get(l.uid) } : l)));
     }
+
+    // Bill-of-materials lines, saved after their task lines so they can point at them.
+    const matAssigned = new Map<string, string>();
+    for (let i = 0; i < matItems.length; i++) {
+      const m = matItems[i];
+      const parent = items.find((l) => l.uid === m.parent_uid);
+      const parentId = parent?.id || (parent?.uid ? assigned.get(parent.uid) : undefined);
+      if (!parent || !parentId) continue;
+      const row = matRow(m, parentId, i, parent.part_id);
+      if (m.id) {
+        const { error: mErr } = await supabase.from("work_order_lines").update(row).eq("id", m.id);
+        if (mErr) return mErr.message;
+      } else {
+        const { data, error: mErr } = await supabase.from("work_order_lines").insert({ ...row, work_order_id: workOrder.id }).select("id").single();
+        if (mErr) return mErr.message;
+        if (data) {
+          matAssigned.set(m.uid, data.id);
+          savedIds.current.add(data.id);
+        }
+      }
+    }
+    if (matAssigned.size) {
+      setMats((prev) => prev.map((m) => (!m.id && matAssigned.has(m.uid) ? { ...m, id: matAssigned.get(m.uid) } : m)));
+    }
     return null;
   }
 
@@ -435,7 +537,7 @@ export default function WorkOrderEditor({
     const t = setTimeout(runAutoSave, 800);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form, lineItems]);
+  }, [form, lineItems, mats]);
 
   /** Office sign-off: from now on the contractor is alerted about this work order's job dates. */
   async function authorise(message = "") {
@@ -644,6 +746,22 @@ export default function WorkOrderEditor({
         setError(linesErr.message);
         setSaving(false);
         return;
+      }
+      // Bill-of-materials lines point at their task line, so look the new task lines up by position.
+      if (mats.length > 0) {
+        const { data: saved } = await supabase.from("work_order_lines").select("id, sort_order").eq("work_order_id", workOrderId);
+        const idBySort = new Map(((saved ?? []) as any[]).map((r) => [r.sort_order as number, r.id as string]));
+        const matRows = mats
+          .map((m, i) => {
+            const pIdx = lineItems.findIndex((l) => l.uid === m.parent_uid);
+            const pid = pIdx >= 0 ? idBySort.get(pIdx) : undefined;
+            return pid ? { ...matRow(m, pid, i, lineItems[pIdx].part_id), work_order_id: workOrderId } : null;
+          })
+          .filter(Boolean);
+        if (matRows.length) {
+          const { error: mErr } = await supabase.from("work_order_lines").insert(matRows as any[]);
+          if (mErr) window.alert(`Work order saved, but the materials (bill of materials) weren't: ${mErr.message}`);
+        }
       }
     }
 
@@ -1237,6 +1355,37 @@ export default function WorkOrderEditor({
                         </button>
                       </div>
                     </div>
+                    {mats
+                      .filter((m) => m.parent_uid === l.uid)
+                      .map((m) => {
+                        const p = partById[m.part_id];
+                        const cov = Number(p?.coverage_m2) || 0;
+                        const unit = packUnits[m.part_id] || "pack";
+                        const packs = cov > 0 ? Math.ceil(m.qty / cov - 1e-9) : m.qty;
+                        return (
+                          <div key={m.uid} className="mt-1.5 flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-[var(--border)] px-2 py-1 text-xs">
+                            <span className="font-semibold text-[var(--muted)]">Uses</span>
+                            <span className="font-medium">{p?.name ?? "Item"}</span>
+                            <input
+                              type="number"
+                              step="1"
+                              min={0}
+                              className="w-16 rounded border border-[var(--border)] px-1.5 py-0.5 text-center"
+                              value={packs}
+                              onChange={(e) => setMatPacks(m.uid, Number(e.target.value) || 0)}
+                              title="Office can change this; it then stops following the line's quantity"
+                            />
+                            <span>{plural(unit, packs)}</span>
+                            {cov > 0 && <span className="text-[var(--muted)]">({Math.round(m.qty * 100) / 100} at {cov} per {unit})</span>}
+                            <span className="text-[var(--muted)]">· picking slip &amp; job cost only, not shown to the contractor</span>
+                            {m.manual && (
+                              <button onClick={() => resetMat(m.uid)} className="text-accent hover:underline" title="Go back to working it out from the line's quantity">
+                                Changed by hand · reset
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
                     <input
                       className="mt-1.5 w-full rounded-lg border border-[var(--border)] px-2 py-1 text-xs"
                       value={l.note || ""}

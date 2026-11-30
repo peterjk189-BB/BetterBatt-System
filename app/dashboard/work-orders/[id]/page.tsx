@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getEffectiveRole, getEffectiveSubcontractorId } from "@/lib/currentUser";
 import ContractorWorkOrder from "../ContractorWorkOrder";
 import WorkOrderEditor from "../WorkOrderEditor";
+import { componentLineIds, loadBom, loadPackUnits } from "@/lib/bom";
 
 export default async function WorkOrderPage({ params }: { params: { id: string } }) {
   const supabase = await createClient();
@@ -25,6 +26,8 @@ export default async function WorkOrderPage({ params }: { params: { id: string }
       loadWoInspections(supabase, params.id),
     ]);
     if (!wo) notFound();
+    // Bill-of-materials lines (tape etc.) are office-only.
+    const compIds = await componentLineIds(supabase, [params.id]);
     // Contractors cannot read the Inventory (parts) table, so the product name, packs and coverage on their lines come back empty.
     // Look up just those products with the admin client, only for lines already returned for this work order.
     const cLinesFull = ((cLines ?? []) as any[]).map((l) => ({ ...l }));
@@ -74,7 +77,7 @@ export default async function WorkOrderPage({ params }: { params: { id: string }
       <ContractorWorkOrder
         workOrder={{ id: (wo as any).id, wo_number: (wo as any).wo_number, notes: (wo as any).notes }}
         site={[proj?.address, proj?.suburb].filter(Boolean).join(", ")}
-        lines={cLinesFull.filter((l) => !subId || !l.subcontractor_id || l.subcontractor_id === subId) as any}
+        lines={cLinesFull.filter((l) => !compIds.has(l.id) && (!subId || !l.subcontractor_id || l.subcontractor_id === subId)) as any}
         extras={(cExtras ?? []) as any}
         subcontractorId={subId}
         progress={{ swms: (cSwms ?? []) as any, inspections: (cIns ?? []) as any }}
@@ -124,6 +127,8 @@ export default async function WorkOrderPage({ params }: { params: { id: string }
     siteVisits = sv ?? [];
   }
 
+  const [bom, packUnits] = await Promise.all([loadBom(supabase), loadPackUnits(supabase)]);
+
   // Office-only internal notes (migration 0106). Before the migration is run this is just empty.
   const { data: internal } = await supabase
     .from("work_order_internal_notes")
@@ -144,6 +149,8 @@ export default async function WorkOrderPage({ params }: { params: { id: string }
       isAdmin={role === "admin"}
       canInspect={role === "admin" || role === "office"}
       progress={{ swms: (swms ?? []) as any, inspections: (inspections ?? []) as any, siteVisits }}
+      bom={bom}
+      packUnits={packUnits}
     />
   );
 }

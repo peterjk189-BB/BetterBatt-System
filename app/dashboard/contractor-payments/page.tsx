@@ -38,7 +38,7 @@ export default async function ContractorPaymentsPage() {
       <div className="print:hidden">
         <ExtrasApproval extras={(pendingExtras ?? []) as any} parts={(parts ?? []) as any} />
       </div>
-      <ContractorPaymentsTable subs={subs ?? []} lines={(lines ?? []) as any} runs={(runsRes.data ?? []) as any} runsOk={!runsRes.error} />
+      <ContractorPaymentsTable subs={subs ?? []} lines={((lines ?? []) as any[]).filter((l) => !l.component_of) as any} runs={(runsRes.data ?? []) as any} runsOk={!runsRes.error} />
     </>
   );
 }

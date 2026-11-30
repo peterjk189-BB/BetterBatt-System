@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { componentLineIds } from "@/lib/bom";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { normaliseSaved, rowsFromWorkOrderLines } from "@/lib/certificate";
@@ -20,7 +21,7 @@ export default async function CertificatePage({ params }: { params: { id: string
     ins.work_order_id
       ? admin
           .from("work_order_lines")
-          .select("part_id, note, task_date, completed, sort_order, parts(name, type, code, is_stock_item), labour_items(code, description)")
+          .select("id, part_id, note, task_date, completed, sort_order, parts(name, type, code, is_stock_item), labour_items(code, description)")
           .eq("work_order_id", ins.work_order_id)
           .order("sort_order")
       : Promise.resolve({ data: [] }),
@@ -42,6 +43,8 @@ export default async function CertificatePage({ params }: { params: { id: string
   const installedOn: string = (wo as any)?.completed_date || taskDates[taskDates.length - 1] || swmsDate || ins.inspection_date;
 
   const saved = normaliseSaved(ins.certificate);
+  // Bill-of-materials lines (tape etc.) aren't insulation installed, so they stay off the certificate.
+  const certCompIds = ins.work_order_id ? await componentLineIds(admin, [ins.work_order_id]) : new Set<string>();
 
   // Who the certificate can be emailed to: the customer's emails on file (the inspection's customer,
   // else the quote's customer via the work order), plus any other contacts with an email.
@@ -97,7 +100,7 @@ export default async function CertificatePage({ params }: { params: { id: string
       }}
       woNumber={(wo as any)?.wo_number ?? null}
       installedOn={installedOn}
-      derivedRows={rowsFromWorkOrderLines((lines ?? []) as any)}
+      derivedRows={rowsFromWorkOrderLines(((lines ?? []) as any[]).filter((l) => !certCompIds.has(l.id)) as any)}
       saved={saved}
       company={{ abn: (settings as any)?.abn ?? null, phone: (settings as any)?.company_phone ?? null }}
       customer={customer}

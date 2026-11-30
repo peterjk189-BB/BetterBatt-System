@@ -542,7 +542,7 @@ export default function PickingSlip({
           <thead className="bg-[#f2f0ec] text-left text-xs uppercase text-[var(--muted)]">
             <tr>
               <th className="px-3 py-2">Product</th>
-              <th className="px-3 py-2 text-right">Needed (m²)</th>
+              <th className="px-3 py-2 text-right">Needed (m² / LM)</th>
               <th className="px-3 py-2 text-right">Packs needed</th>
               {supplierMode ? (
                 <>

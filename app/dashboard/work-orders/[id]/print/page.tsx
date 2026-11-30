@@ -30,7 +30,8 @@ export default async function WorkOrderPrintPage({
 
   if (!workOrder) notFound();
 
-  const allLines = (lines ?? []) as any[];
+  // Bill-of-materials lines (tape etc.) are office-only materials, not contractor tasks.
+  const allLines = ((lines ?? []) as any[]).filter((l) => !l.component_of);
 
   // Work out which contractor each line effectively belongs to (its own override,
   // or the work order's header contractor when it doesn't have one), and the

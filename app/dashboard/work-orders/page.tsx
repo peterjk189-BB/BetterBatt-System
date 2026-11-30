@@ -27,7 +27,9 @@ export default async function WorkOrdersPage() {
   // Contractors (and "Preview as" a contractor) only ever see their own authorised, non-archived jobs.
   const wos = ((workOrders ?? []) as any[]).filter((w) => !scope || scope.woIds.includes(w.id));
   const woSet = new Set(wos.map((w) => w.id));
-  const myLines = scope ? ((lines ?? []) as any[]).filter((l) => woSet.has(l.work_order_id)) : lines ?? [];
+  // Bill-of-materials lines (tape etc.) aren't tasks: leave them out of task counts and contractor totals.
+  const taskLines = ((lines ?? []) as any[]).filter((l) => !l.component_of);
+  const myLines = scope ? taskLines.filter((l) => woSet.has(l.work_order_id)) : taskLines;
   const mySwms = scope ? ((swms ?? []) as any[]).filter((x) => woSet.has(x.work_order_id)) : swms ?? [];
   const myIns = scope ? ((inspections ?? []) as any[]).filter((x) => woSet.has(x.work_order_id)) : inspections ?? [];
 

@@ -3,6 +3,7 @@ import { supplyInstallCharge } from "@/lib/contractPricing";
 import { redirect } from "next/navigation";
 import { getEffectiveRole } from "@/lib/currentUser";
 import WorkOrderEditor from "../WorkOrderEditor";
+import { loadBom, loadPackUnits } from "@/lib/bom";
 import { supplyPackPrice } from "@/lib/priceTiers";
 import { unacceptedOptionLineIds } from "@/lib/quoteOptions";
 import { pricedPart } from "@/lib/frozenPrices";
@@ -110,6 +111,7 @@ export default async function NewWorkOrderPage({
     }
   }
 
+  const [bom, packUnits] = await Promise.all([loadBom(supabase), loadPackUnits(supabase)]);
   return (
     <WorkOrderEditor
       workOrder={null}
@@ -121,6 +123,8 @@ export default async function NewWorkOrderPage({
       parts={parts ?? []}
       isAdmin={role === "admin"}
       skippedOptionLines={skippedOptionLines}
+      bom={bom}
+      packUnits={packUnits}
     />
   );
 }

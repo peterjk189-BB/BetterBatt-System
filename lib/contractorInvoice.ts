@@ -1,4 +1,5 @@
 import { lineRate } from "@/lib/woRate";
+import { componentLineIds } from "@/lib/bom";
 import { jobProgress } from "@/lib/jobProgress";
 
 export type InvoiceLine = { description: string; qty: number; unit: string; rate: number; amount: number };
@@ -59,7 +60,9 @@ export async function buildInvoiceDraft(admin: any, workOrderId: string, subId: 
   let linesRes: any = await admin.from("work_order_lines").select(selBase + ", rate, description, task_date").eq("work_order_id", workOrderId).order("sort_order");
   if (linesRes.error) linesRes = await admin.from("work_order_lines").select(selBase).eq("work_order_id", workOrderId).order("sort_order");
   const allLines: any[] = linesRes.data ?? [];
-  const mine = allLines.filter((l) => (l.subcontractor_id ? l.subcontractor_id === subId : wo.contractor_id === subId));
+  // Bill-of-materials lines (tape etc.) are materials, never on a contractor's invoice.
+  const compIds = await componentLineIds(admin, [workOrderId]);
+  const mine = allLines.filter((l) => !compIds.has(l.id) && (l.subcontractor_id ? l.subcontractor_id === subId : wo.contractor_id === subId));
 
   const { data: prev } = await admin.from("contractor_invoices").select("line_ids, status").eq("work_order_id", workOrderId).eq("subcontractor_id", subId).neq("status", "Rejected");
   const billed = new Set<string>(((prev ?? []) as any[]).flatMap((p) => p.line_ids ?? []));
