@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { supplyOrderIds } from "@/lib/supplyOrder";
 import ContractorPaymentsTable from "./ContractorPaymentsTable";
 import ExtrasApproval from "./ExtrasApproval";
 import Link from "next/link";
@@ -28,6 +29,8 @@ export default async function ContractorPaymentsPage() {
     supabase.from("contractor_pay_runs").select("id, pay_date, status, paid_at, emailed_at, emailed_to").order("pay_date", { ascending: false }).limit(52),
   ]);
 
+  // Supply only picking slips have no contractor to pay.
+  const supplyIds = await supplyOrderIds(supabase);
   return (
     <>
       <div className="mb-4 flex justify-end print:hidden">
@@ -38,7 +41,7 @@ export default async function ContractorPaymentsPage() {
       <div className="print:hidden">
         <ExtrasApproval extras={(pendingExtras ?? []) as any} parts={(parts ?? []) as any} />
       </div>
-      <ContractorPaymentsTable subs={subs ?? []} lines={((lines ?? []) as any[]).filter((l) => !l.component_of) as any} runs={(runsRes.data ?? []) as any} runsOk={!runsRes.error} />
+      <ContractorPaymentsTable subs={subs ?? []} lines={((lines ?? []) as any[]).filter((l) => !l.component_of && !supplyIds.has(l.work_order_id)) as any} runs={(runsRes.data ?? []) as any} runsOk={!runsRes.error} />
     </>
   );
 }
