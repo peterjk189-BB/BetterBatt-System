@@ -7,7 +7,7 @@ import Link from "next/link";
 import { lineRate } from "@/lib/woRate";
 import { createClient } from "@/lib/supabase/client";
 import { logAudit } from "@/lib/audit";
-import { downloadContractorPdf, type ContractorPdfRow } from "@/lib/contractorPdf";
+import { downloadContractorPdf, downloadContractorStatements, type ContractorPdfInput, type ContractorPdfRow } from "@/lib/contractorPdf";
 import { downloadWeekSummaryPdf, weekSummaryPdfBase64, mondayOfDay, addDays } from "@/lib/contractorWeekPdf";
 import { todayAU } from "@/lib/dates";
 
@@ -359,10 +359,10 @@ export default function ContractorPaymentsTable({ subs, lines, runs: initialRuns
   const grandPaid = summaryRows.reduce((s, r) => s + r.paidTotal, 0);
   const grandLines = summaryRows.reduce((s, r) => s + r.lines.length, 0);
 
-  // One PDF per contractor: lines shown on their card, rolled up to one row per work order.
-  async function exportPdf(row: (typeof summaryRows)[number]) {
+  // Lines rolled up to one statement row per work order.
+  function statementRows(ls: { work_order_id: string; cost: number; task_date: string | null; work_orders?: any }[]) {
     const byWo = new Map<string, ContractorPdfRow>();
-    for (const l of row.lines) {
+    for (const l of ls) {
       const key = l.work_order_id;
       const p = l.work_orders?.projects;
       const existing = byWo.get(key);
@@ -378,12 +378,37 @@ export default function ContractorPaymentsTable({ subs, lines, runs: initialRuns
         });
       }
     }
+    return Array.from(byWo.values());
+  }
+
+  // One PDF per contractor: lines shown on their card.
+  async function exportPdf(row: (typeof summaryRows)[number]) {
     try {
-      await downloadContractorPdf({
-        contractorName: row.sub.name,
-        gstRegistered: row.sub.gst_registered,
-        rows: Array.from(byWo.values()),
-      });
+      await downloadContractorPdf({ contractorName: row.sub.name, gstRegistered: row.sub.gst_registered, rows: statementRows(row.lines) });
+    } catch (e: any) {
+      alert(`Couldn't create the PDF: ${e?.message || e}`);
+    }
+  }
+
+  // Contractor payment statements for a pay run: one contractor, or every contractor in the run in one PDF.
+  function runStatementInputs(run: PayRun, onlySubId?: string): ContractorPdfInput[] {
+    return subs
+      .filter((s) => !onlySubId || s.id === onlySubId)
+      .map((s) => ({
+        contractorName: s.name,
+        gstRegistered: s.gst_registered,
+        rows: statementRows(computed.filter((l) => l.runId === run.id && l.contractorId === s.id)),
+        payDate: run.pay_date,
+        paid: run.status === "Paid",
+      }))
+      .filter((x) => x.rows.length > 0);
+  }
+  async function downloadRunStatements(run: PayRun, onlySubId?: string) {
+    const inputs = runStatementInputs(run, onlySubId);
+    if (inputs.length === 0) return alert("There's nothing in this pay run for that contractor.");
+    try {
+      if (inputs.length === 1) await downloadContractorPdf(inputs[0]);
+      else await downloadContractorStatements(inputs, `Contractor-Statements-pay-run-${run.pay_date}.pdf`);
     } catch (e: any) {
       alert(`Couldn't create the PDF: ${e?.message || e}`);
     }
@@ -1256,6 +1281,7 @@ export default function ContractorPaymentsTable({ subs, lines, runs: initialRuns
                 </div>
                 <div className="ml-auto flex flex-wrap items-center gap-2">
                   <button type="button" onClick={() => downloadRunPdf(runView.open!.run)} className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm font-medium hover:border-accent">Summary PDF</button>
+                  <button type="button" onClick={() => downloadRunStatements(runView.open!.run)} title="Each contractor's payment statement, one after another in one PDF" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm font-medium hover:border-accent">All statements PDF</button>
                   <button type="button" onClick={() => previewRunPdf(runView.open!.run)} className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm font-medium hover:border-accent">Preview &amp; email to accounts</button>
                   <button type="button" disabled={runBusy} onClick={markRunPaid} className="rounded-lg bg-green-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-60">Mark pay run as paid</button>
                 </div>
@@ -1281,6 +1307,7 @@ export default function ContractorPaymentsTable({ subs, lines, runs: initialRuns
                         <div className="flex flex-wrap items-center gap-4 text-sm">
                           <div><span className="text-[var(--muted)]">Ex GST </span><span className="font-bold">{fmtCurrency(total)}</span></div>
                           <div><span className="text-[var(--muted)]">Inc GST </span><span className="font-bold">{fmtCurrency(total + gst)}</span></div>
+                          <button type="button" onClick={() => downloadRunStatements(runView.open!.run, sub.id)} className="rounded-lg border border-[var(--border)] bg-white px-3 py-1.5 text-xs font-medium hover:border-accent">Statement PDF</button>
                         </div>
                       </div>
                       <div className="overflow-x-auto">
@@ -1350,7 +1377,19 @@ export default function ContractorPaymentsTable({ subs, lines, runs: initialRuns
                         <td className="px-4 py-2 text-right">{fmtCurrency(r.total + r.gst)}</td>
                         <td className="px-4 py-2 text-[var(--muted)]">{r.run.emailed_at ? new Date(r.run.emailed_at).toLocaleDateString("en-AU") : "—"}</td>
                         <td className="px-4 py-2 text-right">
-                          <button type="button" onClick={() => downloadRunPdf(r.run)} className="rounded-lg border border-[var(--border)] px-3 py-1 text-xs font-medium hover:border-accent">PDF</button>
+                          <button type="button" onClick={() => downloadRunPdf(r.run)} className="rounded-lg border border-[var(--border)] px-3 py-1 text-xs font-medium hover:border-accent">Summary PDF</button>
+                          <select
+                            aria-label="Contractor statements for this pay run"
+                            value=""
+                            onChange={(e) => { if (e.target.value) downloadRunStatements(r.run, e.target.value === "all" ? undefined : e.target.value); }}
+                            className="ml-2 rounded-lg border border-[var(--border)] bg-white px-2 py-1 text-xs font-medium hover:border-accent"
+                          >
+                            <option value="">Statements…</option>
+                            <option value="all">All contractors (one PDF)</option>
+                            {r.rows.map((x) => (
+                              <option key={x.sub.id} value={x.sub.id}>{x.sub.name}</option>
+                            ))}
+                          </select>
                           <button type="button" onClick={() => previewRunPdf(r.run)} className="ml-2 rounded-lg border border-[var(--border)] px-3 py-1 text-xs font-medium hover:border-accent">Email again</button>
                         </td>
                       </tr>

@@ -13,6 +13,10 @@ export type ContractorPdfInput = {
   contractorName: string;
   gstRegistered: boolean;
   rows: ContractorPdfRow[];
+  /** From a pay run: its payment date (shown instead of the pay week). */
+  payDate?: string | null;
+  /** The pay run has been marked paid: totals read "paid" rather than "due". */
+  paid?: boolean;
 };
 
 const money = (n: number) => n.toLocaleString("en-AU", { style: "currency", currency: "AUD" });
@@ -59,7 +63,25 @@ export function payWeek(dates: (string | null)[]): { label: string; range: strin
 export async function downloadContractorPdf(input: ContractorPdfInput) {
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "mm", format: "a4" });
+  const week = drawStatement(doc, input, 1);
+  const safeName = input.contractorName.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "");
+  doc.save(`Contractor-Payment-${safeName}-${input.payDate ? `pay-run-${input.payDate}` : week.label.replace(/\s+/g, "")}.pdf`);
+}
 
+/** Several contractors' statements in one PDF (each starts on a new page), e.g. a whole pay run. */
+export async function downloadContractorStatements(inputs: ContractorPdfInput[], filename: string) {
+  if (inputs.length === 0) return;
+  const { jsPDF } = await import("jspdf");
+  const doc = new jsPDF({ unit: "mm", format: "a4" });
+  inputs.forEach((input, i) => {
+    if (i > 0) doc.addPage();
+    drawStatement(doc, input, doc.getNumberOfPages());
+  });
+  doc.save(filename);
+}
+
+// Draws one contractor's statement starting on page `startPage` (the current last page) and numbers its pages.
+function drawStatement(doc: any, input: ContractorPdfInput, startPage: number) {
   const L = 14;
   const R = 196;
   const rows = [...input.rows].sort((a, b) => (a.date || "").localeCompare(b.date || ""));
@@ -68,6 +90,10 @@ export async function downloadContractorPdf(input: ContractorPdfInput) {
   const total = exGst + gst;
   const week = payWeek(rows.map((r) => r.date));
   const today = new Date();
+  const payDate = input.payDate ? parseDay(input.payDate) : null;
+  // In a pay run the header shows the pay date; the work dates still show in the info boxes.
+  const head = payDate ? { kicker: "PAY DATE", label: dFull(payDate), range: `Work done ${week.range}` } : { kicker: "PAY WEEK", label: week.label, range: week.range };
+  const due = input.paid ? "paid" : "due";
 
   // Header band
   doc.setFillColor(20, 20, 19);
@@ -81,22 +107,22 @@ export async function downloadContractorPdf(input: ContractorPdfInput) {
   doc.setTextColor(201, 198, 191);
   doc.text("Contractor Payment Statement", L + 6, 31);
   doc.setFontSize(7.5);
-  doc.text("PAY WEEK", R - 6, 21, { align: "right" });
+  doc.text(head.kicker, R - 6, 21, { align: "right" });
   doc.setTextColor(255, 255, 255);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(14);
-  doc.text(week.label, R - 6, 28, { align: "right" });
+  doc.text(head.label, R - 6, 28, { align: "right" });
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8.5);
   doc.setTextColor(201, 198, 191);
-  doc.text(week.range, R - 6, 34, { align: "right" });
+  doc.text(head.range, R - 6, 34, { align: "right" });
 
   // Info boxes
   const boxW = (R - L - 8) / 3;
   const boxes: [string, string, string][] = [
     ["CONTRACTOR", input.contractorName, input.gstRegistered ? "GST registered" : "Not registered for GST"],
     ["STATEMENT DATE", dFull(today), `${new Set(rows.map((r) => r.woNumber)).size} work order(s)`],
-    ["PAY WEEK", week.label, week.range],
+    ["WORK DONE", week.label, week.range],
   ];
   boxes.forEach(([label, big, small], i) => {
     const x = L + i * (boxW + 4);
@@ -175,7 +201,7 @@ export async function downloadContractorPdf(input: ContractorPdfInput) {
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9.5);
   doc.setTextColor(85, 82, 76);
-  doc.text("Total due ex GST", tx, y);
+  doc.text(`Total ${due} ex GST`, tx, y);
   doc.setTextColor(20, 20, 19);
   doc.setFont("helvetica", "bold");
   doc.text(money(exGst), R, y, { align: "right" });
@@ -191,14 +217,15 @@ export async function downloadContractorPdf(input: ContractorPdfInput) {
   doc.roundedRect(tx - 4, y, R - tx + 4, 12, 2, 2, "F");
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(10);
-  doc.text(input.gstRegistered ? "Total due inc GST" : "Total payable", tx, y + 7.5);
+  doc.text(input.gstRegistered ? `Total ${due} inc GST` : input.paid ? "Total paid" : "Total payable", tx, y + 7.5);
   doc.setFontSize(13);
   doc.text(money(total), R - 3, y + 8, { align: "right" });
 
-  // Footer on every page
-  const pages = doc.getNumberOfPages();
+  // Footer on every page of this statement
+  const last = doc.getNumberOfPages();
+  const pages = last - startPage + 1;
   for (let p = 1; p <= pages; p++) {
-    doc.setPage(p);
+    doc.setPage(startPage + p - 1);
     doc.setDrawColor(236, 233, 227);
     doc.line(L, 281, R, 281);
     doc.setFont("helvetica", "normal");
@@ -207,7 +234,6 @@ export async function downloadContractorPdf(input: ContractorPdfInput) {
     doc.text("Better Batt Insulation · betterbattinsulation.com.au", L, 286);
     doc.text(`Page ${p} of ${pages}`, R, 286, { align: "right" });
   }
-
-  const safeName = input.contractorName.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "");
-  doc.save(`Contractor-Payment-${safeName}-${week.label.replace(/\s+/g, "")}.pdf`);
+  doc.setPage(last);
+  return week;
 }
