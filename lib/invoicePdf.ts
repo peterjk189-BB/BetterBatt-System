@@ -42,6 +42,7 @@ export async function buildInvoicePdf(input: InvoicePdfInput): Promise<Uint8Arra
   doc.setTextColor(90);
   if (company.abn) { doc.text(`ABN ${company.abn}`, M, y); y += 4.5; }
   if (company.phone) { doc.text(company.phone, M, y); y += 4.5; }
+  doc.text("betterbattinsulation.com.au", M, y); y += 4.5;
   doc.text("enquiries@betterbattinsulation.com.au", M, y);
   doc.setTextColor(0);
 
