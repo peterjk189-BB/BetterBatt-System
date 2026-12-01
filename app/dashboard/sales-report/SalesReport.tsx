@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import ForceLight from "@/app/ForceLight";
 import { elementToPdf } from "@/lib/elementToPdf";
 import { computeSalesReport, computeWeek, isoWeekOf, lastFinishedWeek, weeksInYear, weekRange, type SalesData, type SalesReport as Report, type WeekData } from "@/lib/salesReport";
@@ -48,6 +48,55 @@ export default function SalesReport({
   // "This week" shows everything in the week line by line; "Year to date" is the directors' dashboard.
   const [tab, setTab] = useState<"week" | "year">("week");
   const printRef = useRef<HTMLDivElement>(null);
+
+  // Open where it was left: tab, week and scroll position are kept in this browser.
+  const STATE_KEY = "bb-sales-report-state";
+  const [restored, setRestored] = useState(false);
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(STATE_KEY);
+      if (raw) {
+        const v = JSON.parse(raw);
+        if (v.tab === "week" || v.tab === "year") setTab(v.tab);
+        const y = Number(v.year);
+        const w = Number(v.week);
+        const ok = Number.isInteger(y) && Number.isInteger(w) && w >= 1 && w <= weeksInYear(y) && (y < current.year || (y === current.year && w <= current.week));
+        if (ok) {
+          setYear(y);
+          setWeek(w);
+        }
+        const top = Number(v.scrollY);
+        if (top > 0) setTimeout(() => window.scrollTo({ top }), 50);
+      }
+    } catch {
+      /* ignore */
+    }
+    setRestored(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!restored) return;
+    const save = () => {
+      try {
+        localStorage.setItem(STATE_KEY, JSON.stringify({ tab, year, week, scrollY: window.scrollY }));
+      } catch {
+        /* ignore */
+      }
+    };
+    save();
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const onScroll = () => {
+      clearTimeout(t);
+      t = setTimeout(save, 200);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("pagehide", save);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("pagehide", save);
+    };
+  }, [restored, tab, year, week]);
 
   const r = useMemo(() => computeSalesReport(data, year, week, target), [data, year, week, target]);
   const years = useMemo(() => {
