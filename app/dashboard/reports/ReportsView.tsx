@@ -304,6 +304,9 @@ function pct(n: number, d: number) {
   return d > 0 ? `${((n / d) * 100).toFixed(0)}%` : "—";
 }
 
+// Whole dollars for the Quotes win/loss tab (no cents).
+const fmtWhole = (n: number) => n.toLocaleString("en-AU", { style: "currency", currency: "AUD", minimumFractionDigits: 0, maximumFractionDigits: 0 });
+
 function QuotesReport({ projects, projectLines }: { projects: Project[]; projectLines: ProjectLine[] }) {
   const [preset, setPreset] = useState<QPreset>("month");
   const [customStart, setCustomStart] = useState("");
@@ -389,11 +392,11 @@ function QuotesReport({ projects, projectLines }: { projects: Project[]; project
   const rowCells = (t: Tally) => (
     <>
       <td className="px-3 py-2 text-right">{t.quotes}</td>
-      <td className="px-3 py-2 text-right">{fmtCurrency(t.value)}</td>
+      <td className="px-3 py-2 text-right">{fmtWhole(t.value)}</td>
       <td className="px-3 py-2 text-right">{t.won}</td>
-      <td className="px-3 py-2 text-right">{fmtCurrency(t.wonValue)}</td>
+      <td className="px-3 py-2 text-right">{fmtWhole(t.wonValue)}</td>
       <td className="px-3 py-2 text-right">{t.lost}</td>
-      <td className="px-3 py-2 text-right">{fmtCurrency(t.lostValue)}</td>
+      <td className="px-3 py-2 text-right">{fmtWhole(t.lostValue)}</td>
       <td className="px-3 py-2 text-right">{t.open}</td>
       <td className="px-3 py-2 text-right font-medium">{pct(t.won, t.won + t.lost)}</td>
       <td className="px-3 py-2 text-right font-medium">{pct(t.wonValue, t.wonValue + t.lostValue)}</td>
@@ -445,12 +448,12 @@ function QuotesReport({ projects, projectLines }: { projects: Project[]; project
       </div>
 
       <div className="mt-4 flex flex-wrap gap-4">
-        {card("Quotes created", String(total.quotes), fmtCurrency(total.value))}
-        {card("Won", String(total.won), fmtCurrency(total.wonValue))}
-        {card("Lost", String(total.lost), fmtCurrency(total.lostValue))}
-        {card("Still open", String(total.open), fmtCurrency(total.openValue))}
+        {card("Quotes created", String(total.quotes), fmtWhole(total.value))}
+        {card("Won", String(total.won), fmtWhole(total.wonValue))}
+        {card("Lost", String(total.lost), fmtWhole(total.lostValue))}
+        {card("Still open", String(total.open), fmtWhole(total.openValue))}
         {card("Win rate (by number)", pct(total.won, decided), `${total.won} of ${decided} decided`)}
-        {card("Win rate (by value)", pct(total.wonValue, decidedValue), `${fmtCurrency(total.wonValue)} of ${fmtCurrency(decidedValue)}`)}
+        {card("Win rate (by value)", pct(total.wonValue, decidedValue), `${fmtWhole(total.wonValue)} of ${fmtWhole(decidedValue)}`)}
       </div>
       {total.cancelled > 0 && <p className="mt-2 text-xs text-[var(--muted)]">{total.cancelled} cancelled quote(s) are counted in &quot;Quotes created&quot; but not in won, lost or open.</p>}
 
