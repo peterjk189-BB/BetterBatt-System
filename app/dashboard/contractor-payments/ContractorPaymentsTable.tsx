@@ -10,6 +10,7 @@ import { logAudit } from "@/lib/audit";
 import { downloadContractorPdf, downloadContractorStatements, type ContractorPdfInput, type ContractorPdfRow } from "@/lib/contractorPdf";
 import { downloadWeekSummaryPdf, weekSummaryPdfBase64, mondayOfDay, addDays } from "@/lib/contractorWeekPdf";
 import { todayAU } from "@/lib/dates";
+import { downloadDetailedPaySummaryPdf, type DetailContractor } from "@/lib/contractorDetailPdf";
 
 type Sub = {
   id: string;
@@ -423,6 +424,52 @@ export default function ContractorPaymentsTable({ subs, lines, runs: initialRuns
       { title: `Pay week ${fmtDate(wkStart)} – ${fmtDate(wkEnd)}`, subtitle: carriedRows.length ? "Includes jobs carried over from earlier weeks" : "Jobs completed this week" },
       `Contractor-Payments-week-${wkStart}.pdf`
     );
+  }
+
+  // Detailed summary: every contractor with each of their work orders listed (not rolled up).
+  // byWeek splits a work order paid across two pay weeks into one row per week.
+  function detailContractors(ls: (typeof computed)[number][], byWeek = false): DetailContractor[] {
+    const bySub = new Map<string, Map<string, { woNumber: string; date: string | null; customer: string; address: string; exGst: number; paidWeek: string | null }>>();
+    for (const l of ls) {
+      if (!l.contractorId) continue;
+      const jobs = bySub.get(l.contractorId) ?? new Map();
+      const key = byWeek ? `${l.work_order_id}|${l.payWeek || ""}` : l.work_order_id;
+      const p = l.work_orders?.projects;
+      const j = jobs.get(key) ?? {
+        woNumber: l.work_orders?.wo_number || "—",
+        date: null as string | null,
+        customer: p ? [quoteLabel(p as any), p.customers?.name].filter(Boolean).join(" — ") : "",
+        address: p ? [p.address, p.suburb].filter(Boolean).join(", ") : "",
+        exGst: 0,
+        paidWeek: l.payWeek || null,
+      };
+      j.exGst += l.cost;
+      const d = l.doneDate || l.task_date;
+      if (d && (!j.date || d > j.date)) j.date = d;
+      jobs.set(key, j);
+      bySub.set(l.contractorId, jobs);
+    }
+    return subs
+      .filter((s) => bySub.has(s.id))
+      .map((s) => ({
+        name: s.name,
+        company: s.company_name || s.trading_name || "",
+        abn: s.abn || "",
+        bankName: s.bank_account_name || "",
+        bsb: s.bank_bsb || "",
+        account: s.bank_account_number || "",
+        gstRegistered: s.gst_registered,
+        jobs: Array.from(bySub.get(s.id)!.values()),
+      }));
+  }
+  async function runDetailPdf(run: PayRun) {
+    const list = detailContractors(computed.filter((l) => l.runId === run.id));
+    if (list.length === 0) return alert("There's nothing in this pay run yet.");
+    try {
+      await downloadDetailedPaySummaryPdf(list, { kicker: "PAY DATE", title: fmtDate(run.pay_date), subtitle: run.status === "Paid" ? "paid" : "pay run (not marked paid yet)", filename: `Contractor-Pay-Run-Detailed-${run.pay_date}.pdf`, paid: run.status === "Paid" });
+    } catch (e: any) {
+      alert(`Couldn't create the PDF: ${e?.message || e}`);
+    }
   }
 
   // Contractor payment statements for a pay run: one contractor, or every contractor in the run in one PDF.
@@ -1318,6 +1365,7 @@ export default function ContractorPaymentsTable({ subs, lines, runs: initialRuns
                 </div>
                 <div className="ml-auto flex flex-wrap items-center gap-2">
                   <button type="button" onClick={() => downloadRunPdf(runView.open!.run)} className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm font-medium hover:border-accent">Summary PDF</button>
+                  <button type="button" onClick={() => runDetailPdf(runView.open!.run)} title="Every contractor with each work order listed" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm font-medium hover:border-accent">Detailed summary PDF</button>
                   <button type="button" onClick={() => downloadRunStatements(runView.open!.run)} title="Each contractor's payment statement, one after another in one PDF" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm font-medium hover:border-accent">All statements PDF</button>
                   <button type="button" onClick={() => previewRunPdf(runView.open!.run)} className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm font-medium hover:border-accent">Preview &amp; email to accounts</button>
                   <button type="button" disabled={runBusy} onClick={markRunPaid} className="rounded-lg bg-green-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-60">Mark pay run as paid</button>
@@ -1415,6 +1463,7 @@ export default function ContractorPaymentsTable({ subs, lines, runs: initialRuns
                         <td className="px-4 py-2 text-[var(--muted)]">{r.run.emailed_at ? new Date(r.run.emailed_at).toLocaleDateString("en-AU") : "—"}</td>
                         <td className="px-4 py-2 text-right">
                           <button type="button" onClick={() => downloadRunPdf(r.run)} className="rounded-lg border border-[var(--border)] px-3 py-1 text-xs font-medium hover:border-accent">Summary PDF</button>
+                          <button type="button" onClick={() => runDetailPdf(r.run)} title="Every contractor with each work order listed" className="ml-2 rounded-lg border border-[var(--border)] px-3 py-1 text-xs font-medium hover:border-accent">Detailed PDF</button>
                           <select
                             aria-label="Contractor statements for this pay run"
                             value=""
@@ -1474,6 +1523,22 @@ export default function ContractorPaymentsTable({ subs, lines, runs: initialRuns
             <div className="ml-auto flex items-center gap-2">
               <button type="button" onClick={() => setOpen(new Set(paidReport.rows.map((r) => r.key)))} className="rounded-lg border border-[var(--border)] bg-white px-3 py-1.5 text-xs font-medium hover:border-accent">Expand all</button>
               <button type="button" onClick={() => setOpen(new Set())} className="rounded-lg border border-[var(--border)] bg-white px-3 py-1.5 text-xs font-medium hover:border-accent">Collapse all</button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const list = detailContractors(paidReport.rows.flatMap((r) => r.ls), true);
+                  if (list.length === 0) return alert("No paid jobs match these filters.");
+                  const title = paidFrom || paidTo ? `${paidFrom ? fmtDate(mondayOfDay(paidFrom)) : "Start"} – ${paidTo ? fmtDate(addDays(mondayOfDay(paidTo), 6)) : "now"}` : "All pay weeks";
+                  try {
+                    await downloadDetailedPaySummaryPdf(list, { kicker: "PAID JOBS", title, subtitle: paidSearch ? `search "${paidSearch}"` : undefined, filename: `Contractor-Paid-Jobs-Detailed-${todayAU()}.pdf`, paid: true, showPaidWeek: true });
+                  } catch (e: any) {
+                    alert(`Couldn't create the PDF: ${e?.message || e}`);
+                  }
+                }}
+                className="rounded-lg border border-[var(--border)] bg-white px-3 py-1.5 text-xs font-medium hover:border-accent"
+              >
+                Detailed PDF
+              </button>
               <button type="button" onClick={exportPaidCsv} className="rounded-lg border border-[var(--border)] bg-white px-3 py-1.5 text-xs font-medium hover:border-accent">Export CSV</button>
               <button type="button" onClick={() => window.print()} className="rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white">Print</button>
             </div>
