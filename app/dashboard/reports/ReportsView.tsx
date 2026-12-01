@@ -10,7 +10,7 @@ import CertificatesReport, { type CertInspection } from "./CertificatesReport";
 import JobsSwmsReport, { type JobRow, type JobSwms, type JobInspection, type JobLine } from "./JobsSwmsReport";
 import { fuelLevyAmount } from "@/lib/poFuel";
 import { useMemo, useState } from "react";
-import { type Project, type ProjectLine, type Preset, toDateOnly, presetRange, inRange, fmtCurrency, fmtNumber, DateFilter, useDateRange, computeProjectValue } from "./reportShared";
+import { type Project, type ProjectLine, type Preset, toDateOnly, presetRange, inRange, fmtCurrency, fmtNumber, DateFilter, useDateRange, computeProjectValueEx } from "./reportShared";
 import CustomerActivityReport, { type ReportCustomer } from "./CustomerActivityReport";
 
 // ---------------------------------------------------------------------------
@@ -341,7 +341,7 @@ function QuotesReport({ projects, projectLines }: { projects: Project[]; project
     const periods = new Map<string, { label: string; t: Tally }>();
     const types = new Map<string, Tally>();
     for (const p of inScope) {
-      const value = computeProjectValue(p, linesByProject.get(p.id) || []);
+      const value = computeProjectValueEx(p, linesByProject.get(p.id) || []);
       add(total, p.outcome, value);
       const d = new Date((p.entry_date || "").slice(0, 10) + "T00:00:00");
       let key: string;
@@ -419,7 +419,7 @@ function QuotesReport({ projects, projectLines }: { projects: Project[]; project
   return (
     <div>
       <p className="mt-1 text-sm text-[var(--muted)]">
-        Quotes by the date they were created, with how many were won (Accepted), lost, or are still open, and their value (inc GST).
+        Quotes by the date they were created, with how many were won (Accepted), lost, or are still open, and their value (ex GST, the same figure as the quote page and the Sales Report).
         Win rate = won ÷ (won + lost), so open and cancelled quotes don&apos;t count against you.
       </p>
       <div className="mt-4 flex flex-wrap items-center gap-2">

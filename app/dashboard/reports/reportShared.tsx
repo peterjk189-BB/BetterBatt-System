@@ -3,9 +3,7 @@
 // Helpers shared by the report tabs (moved out of ReportsView so each report can live in its own file).
 
 import { useState } from "react";
-import { supplyInstallCharge } from "@/lib/contractPricing";
-import { supplyPackPrice } from "@/lib/priceTiers";
-import { pricedPart } from "@/lib/frozenPrices";
+import { quoteTotals } from "@/lib/quoteTotals";
 
 export type Project = {
   id: string;
@@ -22,6 +20,8 @@ export type Project = {
   quote_markup: number;
   price_tier?: string | null;
   archived: boolean;
+  option_accepted?: string[] | null;
+  option_adjust?: Record<string, number> | null;
   customers: { name: string; discount_pct: number } | null;
 };
 
@@ -147,20 +147,13 @@ export function useDateRange(initial: Preset = "month") {
   return { preset, setPreset, customStart, setCustomStart, customEnd, setCustomEnd, range };
 }
 
-/** Quote value inc. GST, worked out the same way the quote page does. */
+/** Quote value inc GST, the same sum as the quote page and the Sales Report (lib/quoteTotals). */
 export function computeProjectValue(project: Project, lines: ProjectLine[]) {
-  const isSupplyOnly = project.job_type === "SUPPLY ONLY";
-  const discountPct = project.customers?.discount_pct || 0;
-  const chargeBeforeMarkup = lines.reduce((s, l) => {
-    const part = pricedPart(l.parts, l as any);
-    if (!part) return s;
-    const q = Number(l.qty_m2) || 0;
-    const packs = part.coverage_m2 > 0 ? Math.ceil(q / part.coverage_m2) : 0;
-    const gross = isSupplyOnly ? packs * supplyPackPrice(part, project.price_tier) : supplyInstallCharge(q, part, l.contract_rate);
-    return s + gross;
-  }, 0);
-  const discountTotal = chargeBeforeMarkup * (discountPct / 100);
-  const subtotal = chargeBeforeMarkup - discountTotal + (Number(project.quote_markup) || 0);
-  return subtotal + subtotal * 0.1;
+  return quoteTotals(project as any, lines as any).total;
+}
+
+/** Quote value ex GST, the same sum as the quote page and the Sales Report (lib/quoteTotals). */
+export function computeProjectValueEx(project: Project, lines: ProjectLine[]) {
+  return quoteTotals(project as any, lines as any).ex;
 }
 

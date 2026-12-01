@@ -38,7 +38,7 @@ export default async function ReportsPage() {
     supabase
       .from("projects")
       .select(
-        "id, quote_number, revision_letter, customer_id, job_type, outcome, entry_date, accepted_at, emailed_at, quote_markup, price_tier, archived, address, suburb, customers(name, discount_pct)"
+        "id, quote_number, revision_letter, customer_id, job_type, outcome, entry_date, accepted_at, emailed_at, quote_markup, price_tier, option_accepted, option_adjust, archived, address, suburb, customers(name, discount_pct)"
       )
       .order("entry_date", { ascending: false }),
     supabase
