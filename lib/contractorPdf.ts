@@ -68,16 +68,127 @@ export async function downloadContractorPdf(input: ContractorPdfInput) {
   doc.save(`Contractor-Payment-${safeName}-${input.payDate ? `pay-run-${input.payDate}` : week.label.replace(/\s+/g, "")}.pdf`);
 }
 
-/** Several contractors' statements in one PDF (each starts on a new page), e.g. a whole pay run. */
-export async function downloadContractorStatements(inputs: ContractorPdfInput[], filename: string) {
+/** Several contractors' statements in one PDF (each starts on a new page), e.g. a whole pay run.
+ *  With `cover`, a first page lists every contractor's totals. */
+export async function downloadContractorStatements(inputs: ContractorPdfInput[], filename: string, cover?: { title: string; subtitle: string }) {
   if (inputs.length === 0) return;
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "mm", format: "a4" });
+  if (cover) drawCover(doc, inputs, cover);
   inputs.forEach((input, i) => {
-    if (i > 0) doc.addPage();
+    if (i > 0 || cover) doc.addPage();
     drawStatement(doc, input, doc.getNumberOfPages());
   });
   doc.save(filename);
+}
+
+// Summary page: one row per contractor with work orders, ex GST, GST and total, then grand totals.
+function drawCover(doc: any, inputs: ContractorPdfInput[], cover: { title: string; subtitle: string }) {
+  const L = 14;
+  const R = 196;
+  doc.setFillColor(20, 20, 19);
+  doc.roundedRect(L, 14, R - L, 26, 2.5, 2.5, "F");
+  doc.setTextColor(255, 255, 255);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(16);
+  doc.text("Better Batt Insulation", L + 6, 25);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9);
+  doc.setTextColor(201, 198, 191);
+  doc.text("Contractor payments — summary", L + 6, 31);
+  doc.setTextColor(255, 255, 255);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(12);
+  doc.text(doc.splitTextToSize(cover.title, 90)[0], R - 6, 26, { align: "right" });
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8.5);
+  doc.setTextColor(201, 198, 191);
+  doc.text(doc.splitTextToSize(cover.subtitle, 90)[0], R - 6, 33, { align: "right" });
+
+  const cName = L + 2;
+  const cWo = 104;
+  const cEx = 134;
+  const cGst = 162;
+  const cTot = R - 2;
+  let y = 54;
+  const head = () => {
+    doc.setFillColor(246, 245, 242);
+    doc.roundedRect(L, y - 5, R - L, 8, 1.5, 1.5, "F");
+    doc.setTextColor(107, 104, 98);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(7);
+    doc.text("CONTRACTOR", cName, y);
+    doc.text("WORK ORDERS", cWo, y, { align: "right" });
+    doc.text("EX GST", cEx, y, { align: "right" });
+    doc.text("GST", cGst, y, { align: "right" });
+    doc.text("TOTAL", cTot, y, { align: "right" });
+    y += 8;
+  };
+  head();
+  let tEx = 0;
+  let tGst = 0;
+  let tWo = 0;
+  for (const input of inputs) {
+    if (y > 262) {
+      doc.addPage();
+      y = 20;
+      head();
+    }
+    const ex = input.rows.reduce((t, r) => t + r.exGst, 0);
+    const gst = input.gstRegistered ? ex * 0.1 : 0;
+    const wos = new Set(input.rows.map((r) => r.woNumber)).size;
+    tEx += ex;
+    tGst += gst;
+    tWo += wos;
+    doc.setTextColor(20, 20, 19);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9.5);
+    doc.text(doc.splitTextToSize(input.contractorName, 80)[0], cName, y);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7.5);
+    doc.setTextColor(107, 104, 98);
+    doc.text(input.gstRegistered ? "GST registered" : "Not registered for GST", cName, y + 4);
+    doc.setFontSize(9.5);
+    doc.setTextColor(20, 20, 19);
+    doc.text(String(wos), cWo, y, { align: "right" });
+    doc.text(money(ex), cEx, y, { align: "right" });
+    doc.text(money(gst), cGst, y, { align: "right" });
+    doc.setFont("helvetica", "bold");
+    doc.text(money(ex + gst), cTot, y, { align: "right" });
+    doc.setDrawColor(236, 233, 227);
+    doc.line(L, y + 7, R, y + 7);
+    y += 12;
+  }
+  if (y > 255) {
+    doc.addPage();
+    y = 20;
+  }
+  doc.setFillColor(20, 20, 19);
+  doc.roundedRect(L, y - 4, R - L, 11, 2, 2, "F");
+  doc.setTextColor(255, 255, 255);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10);
+  doc.text(`Total · ${inputs.length} contractor${inputs.length === 1 ? "" : "s"}`, cName, y + 3);
+  doc.text(String(tWo), cWo, y + 3, { align: "right" });
+  doc.text(money(tEx), cEx, y + 3, { align: "right" });
+  doc.text(money(tGst), cGst, y + 3, { align: "right" });
+  doc.text(money(tEx + tGst), cTot, y + 3, { align: "right" });
+  y += 16;
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8.5);
+  doc.setTextColor(107, 104, 98);
+  doc.text("Each contractor's statement follows on the next pages.", L, y);
+  const last = doc.getNumberOfPages();
+  for (let p = 1; p <= last; p++) {
+    doc.setPage(p);
+    doc.setDrawColor(236, 233, 227);
+    doc.line(L, 281, R, 281);
+    doc.setFontSize(8);
+    doc.setTextColor(107, 104, 98);
+    doc.text("Better Batt Insulation · betterbattinsulation.com.au", L, 286);
+    doc.text(`Summary ${p} of ${last}`, R, 286, { align: "right" });
+  }
+  doc.setPage(last);
 }
 
 // Draws one contractor's statement starting on page `startPage` (the current last page) and numbers its pages.

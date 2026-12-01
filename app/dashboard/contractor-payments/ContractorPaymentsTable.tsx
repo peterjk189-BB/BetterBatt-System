@@ -390,6 +390,41 @@ export default function ContractorPaymentsTable({ subs, lines, runs: initialRuns
     }
   }
 
+  // Every contractor shown, in one PDF: a summary page, then each contractor's statement.
+  async function downloadAllStatements(groups: { sub: Sub; lines: (typeof computed)[number][] }[], cover: { title: string; subtitle: string }, filename: string) {
+    const inputs: ContractorPdfInput[] = groups
+      .map((g) => ({ contractorName: g.sub.name, gstRegistered: g.sub.gst_registered, rows: statementRows(g.lines) }))
+      .filter((x) => x.rows.length > 0);
+    if (inputs.length === 0) return alert("There are no jobs shown to put in the PDF.");
+    try {
+      await downloadContractorStatements(inputs, filename, cover);
+    } catch (e: any) {
+      alert(`Couldn't create the PDF: ${e?.message || e}`);
+    }
+  }
+  function readyToPayPdf() {
+    const what = status === "unpaid" ? "Ready to pay (unpaid)" : status === "paid" ? "Paid lines" : "All lines";
+    const range = dateFrom || dateTo ? `Completed ${dateFrom ? fmtDate(dateFrom) : "start"} – ${dateTo ? fmtDate(dateTo) : "now"}` : `As at ${fmtDate(todayAU())}`;
+    return downloadAllStatements(
+      contractorRows.map((r) => ({ sub: r.sub, lines: r.lines })),
+      { title: what, subtitle: range },
+      `Contractor-Payments-${todayAU()}.pdf`
+    );
+  }
+  function payWeekPdf() {
+    const bySub = new Map<string, { sub: Sub; lines: (typeof computed)[number][] }>();
+    for (const r of [...carriedRows, ...weekRows]) {
+      const g = bySub.get(r.sub.id) ?? { sub: r.sub, lines: [] };
+      g.lines.push(...r.jobs.flatMap((j) => j.ls));
+      bySub.set(r.sub.id, g);
+    }
+    return downloadAllStatements(
+      Array.from(bySub.values()).sort((a, b) => a.sub.name.localeCompare(b.sub.name)),
+      { title: `Pay week ${fmtDate(wkStart)} – ${fmtDate(wkEnd)}`, subtitle: carriedRows.length ? "Includes jobs carried over from earlier weeks" : "Jobs completed this week" },
+      `Contractor-Payments-week-${wkStart}.pdf`
+    );
+  }
+
   // Contractor payment statements for a pay run: one contractor, or every contractor in the run in one PDF.
   function runStatementInputs(run: PayRun, onlySubId?: string): ContractorPdfInput[] {
     return subs
@@ -952,6 +987,7 @@ export default function ContractorPaymentsTable({ subs, lines, runs: initialRuns
               <option value="unpaid">Unpaid only</option>
               <option value="paid">Paid only</option>
             </select>
+            <button type="button" onClick={payWeekPdf} title="A summary page of every contractor this week, then each contractor's statement" className="rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-white">All contractors PDF</button>
             <button type="button" onClick={() => setOpen(new Set([...weekRows, ...carriedRows].flatMap((r) => r.jobs.map((j) => j.woId))))} className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm">Expand all</button>
             <button type="button" onClick={() => setOpen(new Set())} className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm">Collapse all</button>
           </div>
@@ -1070,6 +1106,7 @@ export default function ContractorPaymentsTable({ subs, lines, runs: initialRuns
               </button>
             )}
             <div className="ml-auto flex items-center gap-2">
+              <button type="button" onClick={readyToPayPdf} title="A summary page of every contractor shown, then each contractor's statement" className="rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white">All contractors PDF</button>
               <button type="button" onClick={() => setOpen(new Set(contractorRows.flatMap((r) => r.lines.map((l) => l.work_order_id))))} className="rounded-lg border border-[var(--border)] bg-white px-3 py-1.5 text-xs font-medium hover:border-accent">Expand all</button>
               <button type="button" onClick={() => setOpen(new Set())} className="rounded-lg border border-[var(--border)] bg-white px-3 py-1.5 text-xs font-medium hover:border-accent">Collapse all</button>
             </div>
