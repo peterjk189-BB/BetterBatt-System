@@ -83,7 +83,12 @@ export default async function WorkOrderPage({ params }: { params: { id: string }
         invoicing = { enabled: true, invoices: (inv ?? []) as any };
       }
     }
-    const proj = (wo as any).projects;
+    // Contractors can't read quotes (projects), so the site address comes back empty: fetch just this job's address.
+    let proj = (wo as any).projects;
+    if (!proj) {
+      const { data: w } = await createAdminClient().from("work_orders").select("projects(id, address, suburb)").eq("id", params.id).maybeSingle();
+      proj = (w as any)?.projects ?? null;
+    }
     // Files the office ticked "Contractor" on the quote (needs migration 0088; just empty before it is run).
     let shared: { id: string; name: string; path: string; pdf: boolean; url: string }[] = [];
     if (proj?.id) {

@@ -8,7 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { bookDueInspections } from "@/lib/inspectionPrefill";
 
 const WO_LINE_SELECT =
-  "id, task_date, note, qty, completed, work_order_id, subcontractor_id, work_orders(wo_number, archived, completed_date, contractor_id, projects(quote_number, revision_letter, address, suburb, customers(name)), subcontractors(name)), subcontractors(name), labour_items(code, description), parts(name, is_stock_item)";
+  "id, task_date, note, qty, completed, work_order_id, part_id, subcontractor_id, work_orders(wo_number, archived, completed_date, contractor_id, projects(quote_number, revision_letter, address, suburb, customers(name)), subcontractors(name)), subcontractors(name), labour_items(code, description), parts(name, is_stock_item)";
 
 // Start times live in a newer column; fetched separately so the calendar still loads if migration 0039 hasn't been run.
 async function withTimes(supabase: Awaited<ReturnType<typeof createClient>>, lines: any[] | null) {
@@ -52,6 +52,34 @@ async function loadHeld() {
   }
 }
 
+/**
+ * Contractors can't read Inventory (parts), quotes (projects) or customers, so on their own lines the product,
+ * site address and builder come back empty: the calendar showed "— —" and no m². Look up just those
+ * details with the admin client, only for lines already returned for this contractor (same approach as
+ * the contractor's work order page). Quote numbers are left out: contractors must not see them.
+ */
+async function fillInstallerLines(lines: any[]): Promise<any[]> {
+  const needParts = Array.from(new Set(lines.filter((l) => l.part_id && !l.parts).map((l) => l.part_id as string)));
+  const needWos = Array.from(new Set(lines.filter((l) => l.work_orders && !l.work_orders.projects).map((l) => l.work_order_id as string)));
+  if (!needParts.length && !needWos.length) return lines;
+  try {
+    const admin = createAdminClient();
+    const [{ data: parts }, { data: wos }] = await Promise.all([
+      needParts.length ? admin.from("parts").select("id, name, is_stock_item").in("id", needParts) : Promise.resolve({ data: [] as any[] }),
+      needWos.length ? admin.from("work_orders").select("id, projects(address, suburb, customers(name))").in("id", needWos) : Promise.resolve({ data: [] as any[] }),
+    ]);
+    const partById = new Map(((parts ?? []) as any[]).map((p) => [p.id, { name: p.name, is_stock_item: p.is_stock_item }]));
+    const projByWo = new Map(((wos ?? []) as any[]).map((w) => [w.id, w.projects]));
+    return lines.map((l) => ({
+      ...l,
+      parts: l.parts ?? (l.part_id ? partById.get(l.part_id) ?? null : null),
+      work_orders: l.work_orders ? { ...l.work_orders, projects: l.work_orders.projects ?? projByWo.get(l.work_order_id) ?? null } : l.work_orders,
+    }));
+  } catch {
+    return lines;
+  }
+}
+
 export default async function CalendarPage() {
   const supabase = await createClient();
   const role = await getEffectiveRole();
@@ -87,7 +115,7 @@ export default async function CalendarPage() {
     const { data: woLinesRaw } = subId
       ? await supabase.from("work_order_lines").select(WO_LINE_SELECT).eq("subcontractor_id", subId).not("task_date", "is", null).order("task_date")
       : { data: [] };
-    const woLines = ((woLinesRaw ?? []) as any[]).filter((l) => !heldIds.has(l.work_order_id));
+    const woLines = await fillInstallerLines(((woLinesRaw ?? []) as any[]).filter((l) => !heldIds.has(l.work_order_id)));
 
     // Today's jobs (Melbourne time) get a "Start SWMS" button at the top of the schedule.
     const today = new Date().toLocaleDateString("en-CA", { timeZone: "Australia/Melbourne" });
