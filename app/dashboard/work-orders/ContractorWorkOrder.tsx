@@ -10,6 +10,7 @@ import { plural } from "@/lib/units";
 import JobProgressStrip from "./JobProgressStrip";
 import SharedFiles, { type SharedFile } from "./SharedFiles";
 import { jobProgress, type ProgressInspection, type ProgressSwms } from "@/lib/jobProgress";
+import MapsLink from "../MapsLink";
 
 type WoLine = {
   id: string;
@@ -112,7 +113,10 @@ export default function ContractorWorkOrder({
         &larr; My schedule
       </Link>
       <h1 className="mt-1 text-2xl font-bold">Work order {workOrder.wo_number}</h1>
-      <p className="text-sm text-[var(--muted)]">{site || "Site address not set"}</p>
+      <p className="flex flex-wrap items-center gap-x-3 text-sm text-[var(--muted)]">
+        <span>{site || "Site address not set"}</span>
+        <MapsLink address={site} className="text-sm" />
+      </p>
 
       <JobProgressStrip workOrderId={workOrder.id} swms={progress.swms} inspections={progress.inspections} canInspect={false} />
 

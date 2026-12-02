@@ -19,6 +19,7 @@ import { OPTION_KEYS, optionTitle, usedOptionKeys } from "@/lib/quoteOptions";
 import { PRICE_TIERS, supplyPackPrice, tierLabel, tierPriceMissing } from "@/lib/priceTiers";
 import { activeRateDate, activeRates, hasContractRate, supplyInstallCharge, type ContractRate } from "@/lib/contractPricing";
 import { todayAU } from "@/lib/dates";
+import MapsLink from "../MapsLink";
 
 type Customer = {
   id: string;
@@ -1514,6 +1515,7 @@ export default function QuoteEditor({
             value={form.address}
             onChange={(e) => setForm({ ...form, address: e.target.value })}
           />
+          <MapsLink address={form.address} suburb={form.suburb} className="self-start" />
         </label>
         <label className="flex flex-col gap-1 text-sm">
           Suburb

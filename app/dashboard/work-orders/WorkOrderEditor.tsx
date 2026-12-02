@@ -28,6 +28,7 @@ import PartPicker from "../PartPicker";
 import { todayAU } from "@/lib/dates";
 import { componentQty, type Bom } from "@/lib/bom";
 import { plural } from "@/lib/units";
+import MapsLink from "../MapsLink";
 
 type WorkOrder = {
   id: string;
@@ -1088,6 +1089,16 @@ export default function WorkOrderEditor({
               </option>
             ))}
           </select>
+          {(() => {
+            const pj = projects.find((x) => x.id === form.project_id);
+            if (!pj || !(pj.address || pj.suburb)) return null;
+            return (
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-[var(--muted)]">
+                <span>{[pj.address, pj.suburb].filter(Boolean).join(", ")}</span>
+                <MapsLink address={pj.address} suburb={pj.suburb} />
+              </div>
+            );
+          })()}
         </label>
         <label className="flex flex-col gap-1 text-sm">
           Contractor
