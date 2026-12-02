@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { deliveredLabel } from "@/lib/deliveredDate";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -177,6 +178,7 @@ type DeliveryEvent = {
   address: string;
   suppliers: string;
   delivered: boolean;
+  deliveredAt?: string | null;
   /** Ticked "supplier delivery" on the picking slip: comes straight from the supplier, not our warehouse. */
   direct: boolean;
 };
@@ -203,6 +205,7 @@ type InvoiceDeliveryEvent = {
   pickup: boolean;
   /** Ticked "Delivered" (or "Picked up") on the invoice. */
   delivered: boolean;
+  deliveredAt?: string | null;
   customerName: string;
   address: string;
   /** Every stock item comes straight from the supplier, so our truck isn't involved. */
@@ -515,6 +518,7 @@ export default function CalendarView({
       push(d.stock_delivery_date, {
         kind: "delivery",
         delivered: !!d.materials_delivered_at,
+        deliveredAt: d.materials_delivered_at ?? null,
         direct: !!d.supplier_delivery,
         date: d.stock_delivery_date,
         id: d.id,
@@ -553,6 +557,7 @@ export default function CalendarView({
         invoiceNumber: d.invoice_number,
         pickup: d.delivery_method === "pickup",
         delivered: !!d.delivered_at,
+        deliveredAt: d.delivered_at ?? null,
         customerName: d.customers?.name || "—",
         address: d.delivery_address?.replace(/\s*\n\s*/g, ", ") || d.site_address?.replace(/\s*\n\s*/g, ", ") || "—",
       });
@@ -1123,10 +1128,10 @@ export default function CalendarView({
                               <Link
                                 key={`delivery-${ev.id}`}
                                 href={`/dashboard/work-orders/${ev.workOrderId}/picking-slip`}
-                                title={`${ev.delivered ? "DELIVERED — " : ""}${ev.direct ? `Direct from supplier${ev.suppliers ? ` (${ev.suppliers})` : ""}` : "Delivery from our warehouse"} — ${ev.woNumber} — ${ev.customerName} (${ev.address})`}
+                                title={`${ev.delivered ? `DELIVERED ${deliveredLabel(ev.deliveredAt)} — ` : ""}${ev.direct ? `Direct from supplier${ev.suppliers ? ` (${ev.suppliers})` : ""}` : "Delivery from our warehouse"} — ${ev.woNumber} — ${ev.customerName} (${ev.address})`}
                                 className={`block rounded px-1.5 py-1 text-[11px] leading-tight text-white ${ev.direct ? "bg-teal-600 hover:bg-teal-700" : "bg-red-600 hover:bg-red-700"}`}
                               >
-                                {ev.delivered && <DeliveredTick />}
+                                {ev.delivered && <DeliveredTick when={ev.deliveredAt} />}
                                 <div className="truncate font-bold">{ev.direct ? "🏭 Direct · " : "🚚 Warehouse · "}{ev.woNumber}</div>
                                 {ev.direct && ev.suppliers && <div className="truncate font-semibold">From {ev.suppliers}</div>}
                                 <div className={`truncate ${ev.direct ? "text-teal-50" : "text-red-100"}`}>
@@ -1140,7 +1145,7 @@ export default function CalendarView({
                               <Link
                                 key={`invdelivery-${ev.id}`}
                                 href={`/dashboard/invoices/${ev.invoiceId}`}
-                                title={`${ev.delivered ? (ev.pickup ? "PICKED UP — " : "DELIVERED — ") : ""}${ev.pickup ? "Customer pick-up" : ev.direct ? `Direct from supplier${ev.directSuppliers ? ` (${ev.directSuppliers})` : ""}` : "Delivery from our warehouse"} — INV-${ev.invoiceNumber} — ${ev.customerName} (${ev.address})`}
+                                title={`${ev.delivered ? `${ev.pickup ? "PICKED UP" : "DELIVERED"} ${deliveredLabel(ev.deliveredAt)} — ` : ""}${ev.pickup ? "Customer pick-up" : ev.direct ? `Direct from supplier${ev.directSuppliers ? ` (${ev.directSuppliers})` : ""}` : "Delivery from our warehouse"} — INV-${ev.invoiceNumber} — ${ev.customerName} (${ev.address})`}
                                 className={`block rounded px-1.5 py-1 text-[11px] leading-tight text-white ${
                                   ev.pickup
                                     ? "border-[1.5px] border-dashed border-red-300 bg-red-600 hover:bg-red-700"
@@ -1149,7 +1154,7 @@ export default function CalendarView({
                                       : "bg-red-600 hover:bg-red-700"
                                 }`}
                               >
-                                {ev.delivered && <DeliveredTick label={ev.pickup ? "Picked up" : "Delivered"} />}
+                                {ev.delivered && <DeliveredTick when={ev.deliveredAt} label={ev.pickup ? "Picked up" : "Delivered"} />}
                                 <div className="truncate font-bold">
                                   {ev.pickup ? "Pick-up" : ev.direct ? "🏭 Direct" : "🚚 Warehouse"} · INV-{ev.invoiceNumber}
                                 </div>
@@ -1430,11 +1435,12 @@ function InspectionChip({
 }
 
 /** White "✓ Delivered" pill on a delivery chip. The chip keeps its own colour (red = our warehouse, teal = direct). */
-function DeliveredTick({ label = "Delivered" }: { label?: string }) {
+function DeliveredTick({ label = "Delivered", when }: { label?: string; when?: string | null }) {
   return (
     <div className="mb-0.5">
       <span className="inline-flex items-center gap-0.5 rounded bg-white px-1 text-[10px] font-extrabold uppercase tracking-wide text-green-700">
         ✓ {label}
+        {when ? ` ${deliveredLabel(when)}` : ""}
       </span>
     </div>
   );
