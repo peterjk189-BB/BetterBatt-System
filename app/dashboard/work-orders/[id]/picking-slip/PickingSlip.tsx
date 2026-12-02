@@ -76,6 +76,29 @@ export default function PickingSlip({
   const [deliveryDate, setDeliveryDate] = useState(workOrder.deliveryDate || "");
   const [dateStatus, setDateStatus] = useState<"" | "saving" | "saved">("");
   const [supplierMode, setSupplierMode] = useState(!!workOrder.supplierDelivery);
+  const [deliveredAt, setDeliveredAt] = useState<string | null>(workOrder.materialsDeliveredAt ?? null);
+  const [savingDelivered, setSavingDelivered] = useState(false);
+
+  // Tick once the stock has been delivered to site. The Calendar chip keeps its colour and shows "✓ Delivered".
+  async function setDelivered(done: boolean) {
+    setSavingDelivered(true);
+    setError(null);
+    const when = done ? new Date().toISOString() : null;
+    const { error: err } = await supabase.from("work_orders").update({ materials_delivered_at: when }).eq("id", workOrder.id);
+    setSavingDelivered(false);
+    if (err) {
+      setError(err.message?.includes("materials_delivered_at") ? "Couldn't save — run migration 0073 in Supabase first." : err.message);
+      return;
+    }
+    setDeliveredAt(when);
+    logAudit(supabase, {
+      eventType: "update",
+      entityType: "work order",
+      entityId: workOrder.id,
+      entityLabel: `WO${workOrder.wo_number}`,
+      details: done ? "Stock marked delivered" : "Delivered tick removed",
+    });
+  }
   // The same product can be on the work order more than once (e.g. external and internal walls). Orders and
   // shortfalls are worked out per product (all its lines added together), and shown once on the first line.
   const partAll: Record<string, number> = {};
@@ -452,9 +475,13 @@ export default function PickingSlip({
           <input type="checkbox" checked={supplierMode} onChange={(e) => setSupplierDelivery(e.target.checked)} />
           Supplier delivery — order everything from the supplier (nothing picked from stock)
         </label>
-        {workOrder.materialsDeliveredAt && (
+        <label className="flex items-center gap-2 text-sm font-semibold">
+          <input type="checkbox" checked={!!deliveredAt} disabled={savingDelivered} onChange={(e) => setDelivered(e.target.checked)} />
+          Delivered
+        </label>
+        {deliveredAt && (
           <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-semibold text-green-800">
-            Materials delivered {new Date(workOrder.materialsDeliveredAt).toLocaleDateString("en-AU")}
+            ✓ Delivered {new Date(deliveredAt).toLocaleDateString("en-AU")}
           </span>
         )}
         {supplierMode && (

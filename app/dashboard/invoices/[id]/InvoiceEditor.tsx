@@ -197,6 +197,20 @@ export default function InvoiceEditor({
     logAudit(supabase, { eventType: "update", entityType: "invoice", entityId: inv.id, entityLabel: invNo(inv.invoice_number), details: "Delivery details updated" });
   }
 
+  /** Tick once the goods have gone out. The Calendar chip keeps its colour and shows "✓ Delivered" (or "✓ Picked up"). */
+  async function setDelivered(done: boolean) {
+    setBusy("delivered");
+    setDeliveryMsg(null);
+    const when = done ? new Date().toISOString() : null;
+    const { data, error } = await supabase.from("invoices").update({ delivered_at: when }).eq("id", inv.id).select("id");
+    setBusy("");
+    if (error) return setDeliveryMsg({ ok: false, text: error.message.includes("delivered_at") ? "Couldn't save — run migration 0114 in Supabase first." : error.message });
+    if (!data || data.length === 0) return setDeliveryMsg({ ok: false, text: "Nothing was saved (no permission to change this invoice?)." });
+    setInv((prev) => ({ ...prev, delivered_at: when }));
+    const what = inv.delivery_method === "pickup" ? "picked up" : "delivered";
+    logAudit(supabase, { eventType: "update", entityType: "invoice", entityId: inv.id, entityLabel: invNo(inv.invoice_number), details: done ? `Marked ${what}` : `${what[0].toUpperCase()}${what.slice(1)} tick removed` });
+  }
+
   /** The site address saves as soon as you click out of the box, so it can't be lost by using a different Save button. */
   async function saveSiteAddress() {
     const { data, error } = await supabase.from("invoices").update({ site_address: inv.site_address?.trim() || null }).eq("id", inv.id).select("id");
@@ -646,6 +660,13 @@ export default function InvoiceEditor({
           )}
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <button onClick={saveDelivery} disabled={busy === "delivery"} className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white disabled:opacity-60">{busy === "delivery" ? "Saving…" : "Save delivery"}</button>
+            {inv.delivery_date && (
+              <label className="flex items-center gap-2 text-sm font-semibold">
+                <input type="checkbox" checked={!!inv.delivered_at} disabled={busy === "delivered"} onChange={(e) => setDelivered(e.target.checked)} />
+                {inv.delivery_method === "pickup" ? "Picked up" : "Delivered"}
+                {inv.delivered_at && <span className="rounded-full bg-green-100 px-2.5 py-0.5 text-xs text-green-800">✓ {new Date(inv.delivered_at).toLocaleDateString("en-AU")}</span>}
+              </label>
+            )}
             {deliveryMsg && <span className={`text-sm ${deliveryMsg.ok ? "text-green-700" : "text-red-700"}`}>{deliveryMsg.text}</span>}
           </div>
         </div>

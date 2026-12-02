@@ -23,6 +23,7 @@ export type Invoice = {
   delivery_contact_name?: string | null;
   delivery_contact_phone?: string | null;
   delivery_time?: string | null;
+  delivered_at?: string | null;
   discount_type?: "amount" | "percent";
   discount_value?: number;
   discount_ex_gst?: number;

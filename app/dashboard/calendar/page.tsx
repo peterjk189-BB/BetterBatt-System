@@ -197,14 +197,17 @@ export default async function CalendarPage() {
   }
 
   // "Delivered" flags (columns from migration 0073) are fetched on their own so the calendar still loads before it's run.
-  const [poDel, woDel] = await Promise.all([
+  const [poDel, woDel, invDel] = await Promise.all([
     supabase.from("purchase_orders").select("id, delivered_at"),
     supabase.from("work_orders").select("id, materials_delivered_at"),
+    // Invoice "Delivered" tick (migration 0114).
+    supabase.from("invoices").select("id, delivered_at").not("delivered_at", "is", null),
   ]);
   const poPickRes: any = await supabase.from("purchase_orders").select("id, pickup");
   const poPickup = new Map(((poPickRes.data ?? []) as any[]).map((r) => [r.id as string, !!r.pickup]));
   const poDelivered = new Map(((poDel.data ?? []) as any[]).map((r) => [r.id as string, r.delivered_at as string | null]));
   const woDelivered = new Map(((woDel.data ?? []) as any[]).map((r) => [r.id as string, r.materials_delivered_at as string | null]));
+  const invDelivered = new Map(((invDel.data ?? []) as any[]).map((r) => [r.id as string, r.delivered_at as string | null]));
 
   const [{ data: woLinesAll }, { data: pos }, { data: visits }, { data: inspections }, { data: stockDeliveries }, invoiceDeliveries] = await Promise.all([
     supabase.from("work_order_lines").select(WO_LINE_SELECT).not("task_date", "is", null).order("task_date"),
@@ -258,7 +261,7 @@ export default async function CalendarPage() {
       inspections={(inspections ?? []) as any}
       crmTasks={crmTasks as any}
       stockDeliveries={((stockDeliveries ?? []) as any[]).map((d) => ({ ...d, materials_delivered_at: woDelivered.get(d.id) ?? null })) as any}
-      invoiceDeliveries={invoiceDeliveries as any}
+      invoiceDeliveries={((invoiceDeliveries ?? []) as any[]).map((d) => ({ ...d, delivered_at: invDelivered.get(d.id) ?? null })) as any}
       bookingErrors={bookingErrors}
       timeAway={timeAway as any}
       awayPeople={awayPeople}
