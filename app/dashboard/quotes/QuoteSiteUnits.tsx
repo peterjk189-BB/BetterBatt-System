@@ -25,7 +25,7 @@ const btn = "rounded-lg border border-[var(--border)] px-4 py-2 text-sm font-med
 const input = "w-full rounded-lg border border-[var(--border)] px-3 py-2 text-sm";
 
 /**
- * "Duplicate for other units": copies this quote (customer, products, m2, options, travel allowance, notes,
+ * "Duplicate Quote": copies this quote (customer, products, m2, options, travel allowance, notes,
  * same prices) into new quotes, one per unit, each with its own quote number. Only the lot no. and address change.
  */
 export function DuplicateUnitsButton({
@@ -89,12 +89,12 @@ export function DuplicateUnitsButton({
   return (
     <>
       <button onClick={start} className={btn} title="Copy this quote for other units on the same site">
-        Duplicate for other units
+        Duplicate Quote
       </button>
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => !busy && setOpen(false)}>
           <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-[var(--surface,#fff)] p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
-            <h2 className="text-lg font-bold">Duplicate {quoteLabel} for other units</h2>
+            <h2 className="text-lg font-bold">Duplicate Quote {quoteLabel}</h2>
             {created.length === 0 || error ? (
               <>
                 <p className="mt-1 text-sm text-[var(--muted)]">
