@@ -336,6 +336,9 @@ export default function SiteVisitPrintView({
           <Group label="Ceiling access">
             {ACCESS_LEVELS.map((o) => <Pill key={o} on={c.ceiling_access.includes(o)}>{o}</Pill>)}
           </Group>
+          <Grid cols={4}>
+            <Field span={4} label="Notes" value={c.ceiling_notes} />
+          </Grid>
           <div className="rounded-lg bg-[#fff8e6] px-3 py-2 text-[12px]">
             {c.power_isolation_explained ? "✓ " : "☐ "}
             <strong>Explained to the customer</strong> that the power is isolated while we install in the ceiling space.

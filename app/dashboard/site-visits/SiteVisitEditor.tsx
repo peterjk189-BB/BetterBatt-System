@@ -1006,6 +1006,9 @@ export default function SiteVisitEditor({
               { label: "580", apply: (t) => setC("ceiling_580_m2", String(t)) },
             ]}
           />
+          <Field label="Ceiling notes">
+            <textarea rows={3} className={inputCls} value={checklist.ceiling_notes ?? ""} onChange={(e) => setC("ceiling_notes", e.target.value)} placeholder="e.g. Downlights need covers. Low pitch at the back. Old batts to be removed." />
+          </Field>
         </div>
         <label className="mt-4 flex items-start gap-3 rounded-lg bg-[#fff8e6] px-3 py-3 text-sm">
           <input

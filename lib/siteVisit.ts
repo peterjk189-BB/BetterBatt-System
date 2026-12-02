@@ -48,6 +48,7 @@ export type Checklist = {
   ceiling_method: string;
   ceiling_suitability: string[];
   ceiling_access: string[];
+  ceiling_notes: string;
 
   // Wall batts: ground floor and first floor external walls are kept separate because the stud
   // spacing (and so the batt size) can differ between levels.
@@ -123,6 +124,7 @@ export const EMPTY_CHECKLIST: Checklist = {
   ceiling_method: "",
   ceiling_suitability: [],
   ceiling_access: [],
+  ceiling_notes: "",
 
   wall_ext_gf_m2: "",
   wall_ext_gf_size: "",
