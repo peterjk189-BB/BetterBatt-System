@@ -1,11 +1,10 @@
 "use client";
 
-import { supplyInstallCharge } from "@/lib/contractPricing";
+import { quoteTotals } from "@/lib/quoteTotals";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { siteAddress } from "@/lib/siteAddress";
 import { quoteLabel } from "@/lib/quoteLabel";
-import { pricedPart } from "@/lib/frozenPrices";
 
 type Project = {
   id: string;
@@ -26,15 +25,21 @@ type Project = {
   view_count?: number | null;
   archived: boolean;
   customers: { name: string; discount_pct: number | null } | null;
+  price_tier?: string | null;
+  option_accepted?: string[] | null;
+  option_adjust?: Record<string, number> | null;
 };
 
-type Line = { project_id: string; part_id: string | null; qty_m2: number; contract_rate?: number | null };
+type Line = { project_id: string; part_id: string | null; qty_m2: number; contract_rate?: number | null; price_snapshot?: any };
 type Part = {
   id: string;
   name: string;
   coverage_m2: number;
   supply_charge_per_pack: number;
   supply_install_rate_per_m2: number;
+  price_retail?: number | null;
+  price_trade?: number | null;
+  price_regency?: number | null;
 };
 
 const OUTCOME_COLORS: Record<string, string> = {
@@ -69,16 +74,14 @@ export default function QuotesList({
 
   const partById = useMemo(() => Object.fromEntries(parts.map((p) => [p.id, p])), [parts]);
 
+  // Quote total ex GST: the same sum as the quote page (supply-only priced per pack at the quote's price point).
   const totalByProject = useMemo(() => {
+    const linesBy: Record<string, any[]> = {};
+    for (const l of lines) (linesBy[l.project_id] ||= []).push({ ...l, parts: partById[l.part_id || ""] ?? null });
     const map: Record<string, number> = {};
-    for (const l of lines) {
-      const part = pricedPart(partById[l.part_id || ""], l as any);
-      if (!part) continue;
-      const charge = supplyInstallCharge(l.qty_m2, part, l.contract_rate);
-      map[l.project_id] = (map[l.project_id] || 0) + charge;
-    }
+    for (const p of initial) map[p.id] = quoteTotals(p as any, linesBy[p.id] ?? []).ex;
     return map;
-  }, [lines, partById]);
+  }, [initial, lines, partById]);
 
   const visible = initial
     .filter((p) => p.archived === showArchived)
@@ -152,7 +155,7 @@ export default function QuotesList({
               <th className="px-4 py-2">Date</th>
               <th className="px-4 py-2">Emailed</th>
               <th className="px-4 py-2">Outcome</th>
-              <th className="px-4 py-2 text-right">Est. total (ex markup)</th>
+              <th className="px-4 py-2 text-right">Total (ex GST)</th>
               <th className="px-4 py-2"></th>
             </tr>
           </thead>
@@ -211,10 +214,7 @@ export default function QuotesList({
                   </span>
                 </td>
                 <td className="px-4 py-2 text-right font-medium">
-                  {fmtCurrency(
-                    (totalByProject[p.id] || 0) * (1 - (p.customers?.discount_pct || 0) / 100) +
-                      Number(p.quote_markup || 0)
-                  )}
+                  {fmtCurrency(totalByProject[p.id] || 0)}
                 </td>
                 <td className="px-4 py-2">
                   {p.outcome !== "Complete" && p.job_type !== "SUPPLY ONLY" && (

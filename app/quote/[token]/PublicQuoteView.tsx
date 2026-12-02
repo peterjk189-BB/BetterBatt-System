@@ -218,7 +218,7 @@ export default function PublicQuoteView({
             </div>
             <div>
               <div className="text-xl font-extrabold text-white">Better Batt Insulation</div>
-              <div className="mt-0.5 text-[11px] text-gray-300">Insulation supply &amp; install</div>
+              <div className="mt-0.5 text-[11px] text-gray-300">{isSupplyOnly ? "Insulation supply only" : "Insulation supply & install"}</div>
             </div>
           </div>
           <div className="text-right">

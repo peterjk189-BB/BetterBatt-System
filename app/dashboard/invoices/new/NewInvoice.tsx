@@ -132,7 +132,7 @@ export default function NewInvoice({ quotes, customers: customersProp, initialPr
   const autoDesc = isItems
     ? `Sale of materials${q ? ` - Quote ${quoteLabel(q)}` : ""}${siteAddress(q) || siteEdited ? `, ${siteEdited ?? siteAddress(q)}` : ""}`
     : q
-    ? `${kind === "Deposit" ? "Deposit" : kind === "Balance" ? "Balance on completion" : kind === "Full" ? "Insulation supply and installation" : "Progress payment"} - Quote ${quoteLabel(q)}${siteAddress(q) ? `, ${siteAddress(q)}` : ""}`
+    ? `${kind === "Deposit" ? "Deposit" : kind === "Balance" ? "Balance on completion" : kind === "Full" ? (q.job_type === "SUPPLY ONLY" ? "Insulation supply" : "Insulation supply and installation") : "Progress payment"} - Quote ${quoteLabel(q)}${siteAddress(q) ? `, ${siteAddress(q)}` : ""}`
     : "";
   const description = descEdited ?? autoDesc;
   const siteAddr = siteEdited ?? (q ? siteAddress(q) : "");

@@ -11,8 +11,12 @@ export default async function QuotesPage() {
     // emailed_at / emailed_to exist after migration 0078; fall back without them until it is run.
     supabase.from("projects").select(projCols + ", emailed_at, emailed_to, last_viewed_at, view_count").order("quote_number", { ascending: false }),
     supabase.from("project_lines").select("*"),
-    supabase.from("parts").select("id, name, coverage_m2, supply_charge_per_pack, supply_install_rate_per_m2"),
+    supabase.from("parts").select("id, name, coverage_m2, supply_charge_per_pack, supply_install_rate_per_m2, price_retail, price_trade, price_regency"),
   ]);
+  // Pricing fields the list total needs (supply-only price point, accepted options). Fetched apart so a
+  // missing column can't break the list; without them the total falls back to the standard price.
+  const { data: pricing } = await supabase.from("projects").select("id, price_tier, option_accepted, option_adjust");
+  const pricingById = new Map(((pricing ?? []) as any[]).map((r) => [r.id, r]));
 
   let projects: any[] | null = projRes.data as any;
   if (projRes.error) {
@@ -41,7 +45,7 @@ export default async function QuotesPage() {
 
   return (
     <QuotesList
-      initial={(projects ?? []) as any}
+      initial={((projects ?? []) as any[]).map((p) => ({ ...p, ...(pricingById.get(p.id) ?? {}) }))}
       lines={(lines ?? []).filter((l: any) => !excluded.has(l.id))}
       parts={parts ?? []}
       visitsByProject={visitsByProject}
