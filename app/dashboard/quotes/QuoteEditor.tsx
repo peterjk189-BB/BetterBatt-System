@@ -20,6 +20,7 @@ import { PRICE_TIERS, supplyPackPrice, tierLabel, tierPriceMissing } from "@/lib
 import { activeRateDate, activeRates, hasContractRate, supplyInstallCharge, type ContractRate } from "@/lib/contractPricing";
 import { todayAU } from "@/lib/dates";
 import MapsLink from "../MapsLink";
+import { DuplicateUnitsButton, SiteUnitsPanel, type SiteUnit } from "./QuoteSiteUnits";
 
 type Customer = {
   id: string;
@@ -176,6 +177,7 @@ export default function QuoteEditor({
   crmEnabled = false,
   workOrders = [],
   siteVisits = [],
+  siteUnits = [],
 }: {
   project: Project | null;
   lines: Line[];
@@ -186,6 +188,8 @@ export default function QuoteEditor({
   crmEnabled?: boolean;
   workOrders?: QuoteWorkOrder[];
   siteVisits?: { id: string; visit_number: number; visit_date: string | null; visit_time: string | null; status: string; visit_type: string | null; notes: string | null }[];
+  /** Every quote on the same multi-unit site, this one included (migration 0115). Empty when it's a single quote. */
+  siteUnits?: SiteUnit[];
 }) {
   const supabase = createClient();
   const router = useRouter();
@@ -1170,6 +1174,17 @@ export default function QuoteEditor({
               {revising ? "Creating..." : "Revise quote"}
             </button>
           )}
+          {!isNew && project!.outcome !== "Superseded" && (isAdmin || crmEnabled) && (
+            <DuplicateUnitsButton
+              projectId={project!.id}
+              quoteLabel={quoteLabel(project!)}
+              lotNo={form.lot_no || ""}
+              address={form.address || ""}
+              beforeOpen={async () => {
+                if (dirty && !locked) await save(true);
+              }}
+            />
+          )}
           {!isNew && isAdmin && (
             <button onClick={toggleArchive} className="text-sm text-[var(--muted)] hover:underline">
               {project!.archived ? "Restore" : "Archive"}
@@ -1247,6 +1262,8 @@ export default function QuoteEditor({
           </button>
         </div>
       </div>
+
+      {!isNew && (isAdmin || crmEnabled) && <SiteUnitsPanel units={siteUnits} currentId={project!.id} />}
 
       {!isNew && workOrders.length > 0 && (
         <div className="mt-4 rounded-lg border border-orange-300 bg-orange-50 px-4 py-3">

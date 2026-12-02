@@ -2,6 +2,9 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getEffectiveRole } from "@/lib/currentUser";
 import QuoteEditor from "../QuoteEditor";
+import { quoteTotals } from "@/lib/quoteTotals";
+import { quoteLabel } from "@/lib/quoteLabel";
+import type { SiteUnit } from "../QuoteSiteUnits";
 
 export default async function QuotePage({ params }: { params: { id: string } }) {
   const supabase = await createClient();
@@ -40,8 +43,43 @@ export default async function QuotePage({ params }: { params: { id: string } }) 
   // The hidden supply-only picking slip (migration 0111) isn't a work order: keep it out of the quote's work order list.
   const { data: soRows } = await supabase.from("work_orders").select("id").eq("project_id", params.id).eq("is_supply_order", true);
   const supplyIds = new Set(((soRows ?? []) as any[]).map((r) => r.id as string));
+  // Other units on the same site (migration 0115): quotes copied from one another with "Duplicate for other units".
+  let siteUnits: SiteUnit[] = [];
+  const group = (project as any).site_group as string | null | undefined;
+  if (group) {
+    const { data: sib } = await supabase
+      .from("projects")
+      .select("id, quote_number, revision_letter, lot_no, address, suburb, outcome, accepted_at, job_type, quote_markup, price_tier, option_accepted, option_adjust, customers(discount_pct)")
+      .eq("site_group", group)
+      .eq("archived", false)
+      .neq("outcome", "Superseded")
+      .order("quote_number");
+    const sibs = (sib ?? []) as any[];
+    if (sibs.length > 1) {
+      const { data: sl } = await supabase
+        .from("project_lines")
+        .select("project_id, qty_m2, contract_rate, part_id, price_snapshot, option_key, parts(coverage_m2, supply_charge_per_pack, supply_install_rate_per_m2, price_retail, price_trade, price_regency)")
+        .in("project_id", sibs.map((s) => s.id));
+      siteUnits = sibs.map((s) => {
+        const accepted: string[] = s.option_accepted ?? [];
+        const own = ((sl ?? []) as any[]).filter((l) => l.project_id === s.id && (!l.option_key || accepted.includes(l.option_key)));
+        return {
+          id: s.id,
+          label: quoteLabel(s),
+          lot_no: s.lot_no,
+          address: s.address,
+          suburb: s.suburb,
+          outcome: s.outcome,
+          accepted: !!s.accepted_at,
+          total: quoteTotals(s, own).total,
+        };
+      });
+    }
+  }
+
   return (
     <QuoteEditor
+      siteUnits={siteUnits}
       project={project}
       lines={lines ?? []}
       customers={customers ?? []}
