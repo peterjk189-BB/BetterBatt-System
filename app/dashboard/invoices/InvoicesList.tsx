@@ -15,6 +15,18 @@ type Row = Invoice & {
 
 const FILTERS = ["All", "Draft", "Unpaid", "Overdue", "Paid"] as const;
 
+// "$3,049" / "3049" matches any amount from $3,049.00 to $3,049.99; "3049.5" matches $3,049.50–$3,049.59.
+function amountMatches(q: string, amounts: (number | null | undefined)[]): boolean {
+  const n = q.replace(/[$,\s]/g, "");
+  if (!/^-?\d+(\.\d{0,2})?$/.test(n) || !/\d/.test(n)) return false;
+  const want = n.replace(/^-/, "");
+  return amounts.some((a) => {
+    if (a == null || !Number.isFinite(a)) return false;
+    const s = Math.abs(a).toFixed(2);
+    return want.includes(".") ? s.startsWith(want) : s.split(".")[0] === want;
+  });
+}
+
 export default function InvoicesList({ invoices, payments, setupError }: { invoices: Row[]; payments: Payment[]; setupError: string | null }) {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("All");
   const [search, setSearch] = useState("");
@@ -63,6 +75,7 @@ export default function InvoicesList({ invoices, payments, setupError }: { invoi
     if (filter === "Paid" && r.status !== "Paid") return false;
     const q = search.toLowerCase().trim();
     if (!q) return true;
+    if (amountMatches(q, [r.inv.total, r.inv.amount_ex_gst, r.status === "Void" ? null : r.inv.total - r.paid])) return true;
     return (
       docNo(r.inv).toLowerCase().includes(q) ||
       (r.inv.customers?.name || "").toLowerCase().includes(q) ||
@@ -159,7 +172,7 @@ export default function InvoicesList({ invoices, payments, setupError }: { invoi
           ))}
         </div>
         <input
-          placeholder="Search invoice #, customer, quote, address, PO..."
+          placeholder="Search invoice #, customer, quote, address, PO, $ amount..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="min-w-[16rem] rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm"
