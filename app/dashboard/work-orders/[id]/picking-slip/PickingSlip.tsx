@@ -6,7 +6,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { logAudit } from "@/lib/audit";
-import { deliveredLabel, deliveredYmd, todayYmd, ymdToDelivered } from "@/lib/deliveredDate";
 import { fmtPacks, fmtSplit, lineStatus, packsNeeded, STATUS_LABELS, STATUS_STYLES } from "@/lib/picking";
 
 type Part = {
@@ -80,12 +79,11 @@ export default function PickingSlip({
   const [deliveredAt, setDeliveredAt] = useState<string | null>(workOrder.materialsDeliveredAt ?? null);
   const [savingDelivered, setSavingDelivered] = useState(false);
 
-  // Tick once the stock has been delivered to site, with the date it went out (today unless changed).
-  // The Calendar chip keeps its colour and shows "✓ Delivered" with the date.
-  async function setDelivered(done: boolean, ymd?: string) {
+  // Tick once the stock has been delivered to site. The Calendar chip keeps its colour and shows "✓ Delivered".
+  async function setDelivered(done: boolean) {
     setSavingDelivered(true);
     setError(null);
-    const when = done ? ymdToDelivered(ymd || todayYmd()) : null;
+    const when = done ? new Date().toISOString() : null;
     const { error: err } = await supabase.from("work_orders").update({ materials_delivered_at: when }).eq("id", workOrder.id);
     setSavingDelivered(false);
     if (err) {
@@ -98,7 +96,7 @@ export default function PickingSlip({
       entityType: "work order",
       entityId: workOrder.id,
       entityLabel: `WO${workOrder.wo_number}`,
-      details: done ? `Stock marked delivered ${deliveredLabel(when)}` : "Delivered tick removed",
+      details: done ? "Stock marked delivered" : "Delivered tick removed",
     });
   }
   // The same product can be on the work order more than once (e.g. external and internal walls). Orders and
@@ -482,16 +480,9 @@ export default function PickingSlip({
           Delivered
         </label>
         {deliveredAt && (
-          <label className="flex items-center gap-2 text-sm font-medium">
-            Date delivered
-            <input
-              type="date"
-              value={deliveredYmd(deliveredAt)}
-              disabled={savingDelivered}
-              onChange={(e) => e.target.value && setDelivered(true, e.target.value)}
-              className="rounded-lg border border-[var(--border)] px-3 py-1.5 font-normal"
-            />
-          </label>
+          <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-semibold text-green-800">
+            ✓ Delivered {new Date(deliveredAt).toLocaleDateString("en-AU")}
+          </span>
         )}
         {supplierMode && (
           <button

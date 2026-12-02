@@ -7,7 +7,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { logAudit } from "@/lib/audit";
-import { deliveredLabel, deliveredYmd, todayYmd, ymdToDelivered } from "@/lib/deliveredDate";
 import { supplyPackPrice, PRICE_TIERS } from "@/lib/priceTiers";
 import CreditNoteButton from "./CreditNoteButton";
 import CreditSettle from "./CreditSettle";
@@ -199,17 +198,17 @@ export default function InvoiceEditor({
   }
 
   /** Tick once the goods have gone out. The Calendar chip keeps its colour and shows "✓ Delivered" (or "✓ Picked up"). */
-  async function setDelivered(done: boolean, ymd?: string) {
+  async function setDelivered(done: boolean) {
     setBusy("delivered");
     setDeliveryMsg(null);
-    const when = done ? ymdToDelivered(ymd || todayYmd()) : null;
+    const when = done ? new Date().toISOString() : null;
     const { data, error } = await supabase.from("invoices").update({ delivered_at: when }).eq("id", inv.id).select("id");
     setBusy("");
     if (error) return setDeliveryMsg({ ok: false, text: error.message.includes("delivered_at") ? "Couldn't save — run migration 0114 in Supabase first." : error.message });
     if (!data || data.length === 0) return setDeliveryMsg({ ok: false, text: "Nothing was saved (no permission to change this invoice?)." });
     setInv((prev) => ({ ...prev, delivered_at: when }));
     const what = inv.delivery_method === "pickup" ? "picked up" : "delivered";
-    logAudit(supabase, { eventType: "update", entityType: "invoice", entityId: inv.id, entityLabel: invNo(inv.invoice_number), details: done ? `Marked ${what} ${deliveredLabel(when)}` : `${what[0].toUpperCase()}${what.slice(1)} tick removed` });
+    logAudit(supabase, { eventType: "update", entityType: "invoice", entityId: inv.id, entityLabel: invNo(inv.invoice_number), details: done ? `Marked ${what}` : `${what[0].toUpperCase()}${what.slice(1)} tick removed` });
   }
 
   /** The site address saves as soon as you click out of the box, so it can't be lost by using a different Save button. */
@@ -665,18 +664,7 @@ export default function InvoiceEditor({
               <label className="flex items-center gap-2 text-sm font-semibold">
                 <input type="checkbox" checked={!!inv.delivered_at} disabled={busy === "delivered"} onChange={(e) => setDelivered(e.target.checked)} />
                 {inv.delivery_method === "pickup" ? "Picked up" : "Delivered"}
-              </label>
-            )}
-            {inv.delivery_date && inv.delivered_at && (
-              <label className="flex items-center gap-2 text-sm font-medium">
-                Date {inv.delivery_method === "pickup" ? "picked up" : "delivered"}
-                <input
-                  type="date"
-                  className="rounded-lg border border-[var(--border)] px-3 py-1.5 font-normal"
-                  value={deliveredYmd(inv.delivered_at)}
-                  disabled={busy === "delivered"}
-                  onChange={(e) => e.target.value && setDelivered(true, e.target.value)}
-                />
+                {inv.delivered_at && <span className="rounded-full bg-green-100 px-2.5 py-0.5 text-xs text-green-800">✓ {new Date(inv.delivered_at).toLocaleDateString("en-AU")}</span>}
               </label>
             )}
             {deliveryMsg && <span className={`text-sm ${deliveryMsg.ok ? "text-green-700" : "text-red-700"}`}>{deliveryMsg.text}</span>}
