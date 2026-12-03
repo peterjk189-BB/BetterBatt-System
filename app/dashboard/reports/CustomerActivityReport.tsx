@@ -176,10 +176,26 @@ function CustomerList({
         if (hay.includes(q)) matched.add(key);
       }
     }
+    // A search also lists matching customers with no quotes in this period (shown with zeros), so a
+    // customer like a builder who hasn't been quoted this month can still be found and opened.
+    if (q) {
+      for (const c of customersById.values()) {
+        if (c.archived || byCustomer.has(c.id)) continue;
+        if (cat !== "All" && (c.category || "—") !== cat) continue;
+        const hay = [c.name, c.contact_name, c.contact_email, c.contact_phone].join(" ").toLowerCase();
+        if (!hay.includes(q)) continue;
+        const last = rows.reduce((m, r) => (r.p.customer_id === c.id && (r.p.entry_date || "") > m ? (r.p.entry_date || "").slice(0, 10) : m), "");
+        byCustomer.set(c.id, {
+          id: c.id, name: c.name, contact: c.contact_name || "", category: c.category || "—",
+          quotes: 0, accepted: 0, lost: 0, open: 0, totalValue: 0, acceptedValue: 0, openValue: 0, last,
+        });
+        matched.add(c.id);
+      }
+    }
     return Array.from(byCustomer.entries())
       .filter(([k]) => !q || matched.has(k))
       .map(([, v]) => v)
-      .sort((a, b) => b.totalValue - a.totalValue);
+      .sort((a, b) => b.totalValue - a.totalValue || b.quotes - a.quotes || a.name.localeCompare(b.name));
   }, [rows, customersById, range.start, range.end, search, cat]);
 
   const totals = table.reduce(
