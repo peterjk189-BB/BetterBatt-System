@@ -325,7 +325,7 @@ export function computeWeek(data: WeekData, start: string, end: string, period: 
   return {
     days,
     invoices,
-    drafts: { count: drafts.length, ex: sum(drafts, (i) => num(i.amount_ex_gst)), numbers: drafts.map((d) => d.invoice_number) },
+    drafts: { count: drafts.length, ex: sum(drafts, (i) => num(i.amount_ex_gst)), numbers: drafts.map((d) => d.invoice_number), list: drafts.map((d) => ({ id: d.id, number: d.invoice_number })) },
     split,
     sales: sum(invoices, (i) => i.ex),
     salesCount: invoices.filter((i) => i.kind !== "Credit").length,

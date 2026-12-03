@@ -69,7 +69,8 @@ export default function InvoicesList({ invoices, payments, setupError }: { invoi
   const notExported = rows.filter((r) => (r.status !== "Draft" && r.status !== "Void") && !r.inv.qb_exported_at).length;
 
   const visible = rows.filter((r) => {
-    if (filter === "Draft" && r.status !== "Draft") return false;
+    // Draft = not issued yet, even if it has been paid in full (those show as "Draft · paid").
+    if (filter === "Draft" && r.inv.status !== "Draft") return false;
     if (filter === "Unpaid" && !["Sent", "Part paid", "Overdue"].includes(r.status)) return false;
     if (filter === "Overdue" && r.status !== "Overdue") return false;
     if (filter === "Paid" && r.status !== "Paid") return false;
@@ -232,7 +233,11 @@ export default function InvoicesList({ invoices, payments, setupError }: { invoi
                 <td className="px-3 py-2 text-right">{money(inv.total)}</td>
                 <td className="px-3 py-2 text-right">{status === "Void" ? "—" : isCreditNote(inv) ? <span className="text-[#b91c1c]">{creditRemaining(inv.total, paid) > 0.005 ? `-${money(creditRemaining(inv.total, paid))}` : money(0)}</span> : money(Math.max(0, inv.total - paid))}</td>
                 <td className="px-3 py-2">
-                  <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[status]}`}>{status}</span>
+                  {inv.status === "Draft" && status !== "Draft" ? (
+                    <span title="Paid, but the invoice is still a draft. Issue it so it counts in sales." className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLE.Draft}`}>Draft · paid</span>
+                  ) : (
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[status]}`}>{status}</span>
+                  )}
                 </td>
                 <td className="px-3 py-2 text-xs">
                   <input

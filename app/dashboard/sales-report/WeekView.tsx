@@ -43,7 +43,13 @@ export default function WeekView({
       {d.drafts.count > 0 && (
         <p className="rounded px-2 py-1 text-xs font-semibold" style={{ background: "#fde9b8" }}>
           {d.drafts.count} draft invoice{d.drafts.count === 1 ? "" : "s"} dated {p} ({money(d.drafts.ex)} ex GST) not counted yet:{" "}
-          {d.drafts.numbers.map((n) => `INV-${n}`).join(", ")}. They count once they are issued.
+          {d.drafts.list.map((x, i) => (
+            <span key={x.id}>
+              {i > 0 && ", "}
+              <Link className="underline" href={`/dashboard/invoices/${x.id}`}>INV-{x.number}</Link>
+            </span>
+          ))}
+          . They count once they are issued (Invoices › Draft lists them, including drafts already paid).
         </p>
       )}
 
