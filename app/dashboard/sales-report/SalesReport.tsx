@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import ForceLight from "@/app/ForceLight";
 import { elementToPdf } from "@/lib/elementToPdf";
-import { computeSalesReport, computeWeek, isoWeekOf, lastFinishedWeek, weeksInYear, weekRange, type SalesData, type SalesReport as Report, type WeekData } from "@/lib/salesReport";
+import { computeSalesReport, computeWeek, isoWeekOf, lastFinishedMonth, lastFinishedWeek, monthRange, weeksInYear, weekRange, type SalesData, type SalesReport as Report, type WeekData } from "@/lib/salesReport";
 import WeekView from "./WeekView";
 
 // Literal colours (not CSS variables) so the charts come out the same in the PDF. The page is always light, like a printout.
@@ -20,6 +20,7 @@ const money = (n: number) => n.toLocaleString("en-AU", { style: "currency", curr
 const plain = (n: number) => Math.round(n).toLocaleString("en-AU");
 const short = (n: number) => (Math.abs(n) >= 1_000_000 ? `$${(n / 1_000_000).toFixed(2)}m` : Math.abs(n) >= 1000 ? `$${Math.round(n / 1000)}k` : `$${Math.round(n)}`);
 const dmy = (d: Date) => d.toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 export default function SalesReport({
   data,
@@ -45,8 +46,13 @@ export default function SalesReport({
   const [draft, setDraft] = useState(String(initialTarget));
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
-  // "This week" shows everything in the week line by line; "Year to date" is the directors' dashboard.
-  const [tab, setTab] = useState<"week" | "year">("week");
+  // "This week" and "Monthly" show everything in the period line by line; "Year to date" is the directors' dashboard.
+  const [tab, setTab] = useState<Tab>("week");
+  // Monthly opens on the last finished month; the current month (part done) can be picked too.
+  const startMonth = useMemo(() => lastFinishedMonth(new Date()), []);
+  const nowMonth = useMemo(() => ({ year: new Date().getFullYear(), month: new Date().getMonth() + 1 }), []);
+  const [mYear, setMYear] = useState(startMonth.year);
+  const [month, setMonth] = useState(startMonth.month);
   const printRef = useRef<HTMLDivElement>(null);
 
   // Open where it was left: tab, week and scroll position are kept in this browser.
@@ -57,7 +63,13 @@ export default function SalesReport({
       const raw = localStorage.getItem(STATE_KEY);
       if (raw) {
         const v = JSON.parse(raw);
-        if (v.tab === "week" || v.tab === "year") setTab(v.tab);
+        if (v.tab === "week" || v.tab === "month" || v.tab === "year") setTab(v.tab);
+        const my = Number(v.mYear);
+        const mm = Number(v.month);
+        if (Number.isInteger(my) && Number.isInteger(mm) && mm >= 1 && mm <= 12 && (my < nowMonth.year || (my === nowMonth.year && mm <= nowMonth.month))) {
+          setMYear(my);
+          setMonth(mm);
+        }
         const y = Number(v.year);
         const w = Number(v.week);
         const ok = Number.isInteger(y) && Number.isInteger(w) && w >= 1 && w <= weeksInYear(y) && (y < current.year || (y === current.year && w <= current.week));
@@ -78,7 +90,7 @@ export default function SalesReport({
     if (!restored) return;
     const save = () => {
       try {
-        localStorage.setItem(STATE_KEY, JSON.stringify({ tab, year, week, scrollY: window.scrollY }));
+        localStorage.setItem(STATE_KEY, JSON.stringify({ tab, year, week, mYear, month, scrollY: window.scrollY }));
       } catch {
         /* ignore */
       }
@@ -96,11 +108,11 @@ export default function SalesReport({
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("pagehide", save);
     };
-  }, [restored, tab, year, week]);
+  }, [restored, tab, year, week, mYear, month]);
 
   const r = useMemo(() => computeSalesReport(data, year, week, target), [data, year, week, target]);
   const years = useMemo(() => {
-    const ys = new Set<number>([start.year, current.year]);
+    const ys = new Set<number>([start.year, current.year, startMonth.year]);
     for (const i of data.invoices) if (i.invoice_date) ys.add(Number(i.invoice_date.slice(0, 4)));
     return [...ys].filter((y) => y >= 2000 && y <= current.year).sort((a, b) => b - a);
   }, [data.invoices, start.year, current.year]);
@@ -118,6 +130,16 @@ export default function SalesReport({
     if (y > current.year || (y === current.year && w > current.week)) return; // no future weeks (this week, part done, is allowed)
     setYear(y);
     setWeek(w);
+  }
+
+  function moveMonth(by: number) {
+    const d = new Date(mYear, month - 1 + by, 1);
+    const y = d.getFullYear();
+    const m = d.getMonth() + 1;
+    if (y > nowMonth.year || (y === nowMonth.year && m > nowMonth.month)) return; // no future months
+    if (!years.includes(y)) return;
+    setMYear(y);
+    setMonth(m);
   }
 
   async function saveTarget() {
@@ -141,7 +163,9 @@ export default function SalesReport({
     if (!printRef.current) return;
     setBusy(true);
     try {
-      await elementToPdf(printRef.current, `sales-report-${tab === "week" ? "week-detail" : "year"}-${year}-week-${week}.pdf`, tab === "week" ? "portrait" : "landscape");
+      const name =
+        tab === "month" ? `sales-report-month-${mYear}-${String(month).padStart(2, "0")}.pdf` : `sales-report-${tab === "week" ? "week-detail" : "year"}-${year}-week-${week}.pdf`;
+      await elementToPdf(printRef.current, name, tab === "year" ? "landscape" : "portrait");
     } finally {
       setBusy(false);
     }
@@ -150,7 +174,12 @@ export default function SalesReport({
   const rng = weekRange(year, week);
   const isCurrent = year === current.year && week === current.week;
   const detail = useMemo(() => computeWeek(weekData, rng.start, rng.end), [weekData, rng.start, rng.end]);
-  const tabBtn = (t: "week" | "year", label: string) => (
+  const mRng = monthRange(mYear, month);
+  const pRng = monthRange(month === 1 ? mYear - 1 : mYear, month === 1 ? 12 : month - 1);
+  const isCurrentMonth = mYear === nowMonth.year && month === nowMonth.month;
+  const monthDetail = useMemo(() => computeWeek(weekData, mRng.start, mRng.end, "month"), [weekData, mRng.start, mRng.end]);
+  const prevMonth = useMemo(() => computeWeek(weekData, pRng.start, pRng.end, "month"), [weekData, pRng.start, pRng.end]);
+  const tabBtn = (t: Tab, label: string) => (
     <button
       key={t}
       onClick={() => setTab(t)}
@@ -166,9 +195,35 @@ export default function SalesReport({
       <ForceLight />
       <div className="flex flex-wrap gap-2 print:hidden">
         {tabBtn("week", "This week")}
+        {tabBtn("month", "Monthly")}
         {tabBtn("year", "Year to date")}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
+        {tab === "month" ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <button onClick={() => moveMonth(-1)} className="rounded-md border border-[var(--border)] px-2.5 py-1 text-sm" aria-label="Previous month">←</button>
+          <select value={month} onChange={(e) => setMonth(Number(e.target.value))} className="rounded-md border border-[var(--border)] px-2 py-1 text-sm">
+            {Array.from({ length: 12 }, (_, i) => i + 1)
+              .filter((m) => mYear < nowMonth.year || m <= nowMonth.month)
+              .map((m) => (
+                <option key={m} value={m}>{MONTH_NAMES[m - 1]}</option>
+              ))}
+          </select>
+          <select
+            value={mYear}
+            onChange={(e) => {
+              const y = Number(e.target.value);
+              setMYear(y);
+              if (y === nowMonth.year && month > nowMonth.month) setMonth(nowMonth.month);
+            }}
+            className="rounded-md border border-[var(--border)] px-2 py-1 text-sm"
+          >
+            {years.map((y) => <option key={y} value={y}>{y}</option>)}
+          </select>
+          <button onClick={() => moveMonth(1)} className="rounded-md border border-[var(--border)] px-2.5 py-1 text-sm" aria-label="Next month">→</button>
+          <span className="text-sm text-[var(--muted)]">{dmy(mRng.first)} to {dmy(mRng.last)}{isCurrentMonth ? " (this month, not finished)" : ""}</span>
+        </div>
+        ) : (
         <div className="flex flex-wrap items-center gap-2">
           <button onClick={() => move(-1)} className="rounded-md border border-[var(--border)] px-2.5 py-1 text-sm" aria-label="Previous week">←</button>
           <select value={week} onChange={(e) => setWeek(Number(e.target.value))} className="rounded-md border border-[var(--border)] px-2 py-1 text-sm">
@@ -192,6 +247,7 @@ export default function SalesReport({
           <button onClick={() => move(1)} className="rounded-md border border-[var(--border)] px-2.5 py-1 text-sm" aria-label="Next week">→</button>
           <span className="text-sm text-[var(--muted)]">Mon {dmy(rng.mon)} to Sun {dmy(rng.sun)}{isCurrent ? " (this week, not finished)" : ""}</span>
         </div>
+        )}
         <button onClick={pdf} disabled={busy} className="rounded-md bg-[#201f1c] px-3 py-1.5 text-sm font-medium text-white">
           {busy ? "Making PDF…" : "Download PDF"}
         </button>
@@ -205,7 +261,16 @@ export default function SalesReport({
       <div className="overflow-x-auto">
         <div ref={printRef} className={`${tab === "year" ? "min-w-[1000px]" : "min-w-[720px]"} bg-white p-3`} style={{ color: INK }}>
           {tab === "week" ? (
-            <WeekView d={detail} year={year} week={week} from={rng.mon} to={rng.sun} unfinished={isCurrent} />
+            <WeekView d={detail} title={`Weekly Sales Report · Week ${week}, ${year}`} range={`Mon ${dmy(rng.mon)} to Sun ${dmy(rng.sun)}`} unfinished={isCurrent} />
+          ) : tab === "month" ? (
+            <WeekView
+              d={monthDetail}
+              period="month"
+              title={`Monthly Sales Report · ${MONTH_NAMES[month - 1]} ${mYear}`}
+              range={`${dmy(mRng.first)} to ${dmy(mRng.last)}`}
+              unfinished={isCurrentMonth}
+              previous={{ label: `${MONTH_NAMES[pRng.first.getMonth()].slice(0, 3)} ${pRng.first.getFullYear()}`, sales: prevMonth.sales, count: prevMonth.salesCount }}
+            />
           ) : (
           <>
           <div className="mb-2 flex items-baseline justify-between rounded px-3 py-2" style={{ background: BLUE, color: "#fff" }}>
@@ -304,6 +369,8 @@ export default function SalesReport({
     </div>
   );
 }
+
+type Tab = "week" | "month" | "year";
 
 /* ---------- pieces ---------- */
 

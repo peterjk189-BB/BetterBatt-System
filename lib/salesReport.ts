@@ -216,16 +216,36 @@ export function customerLabel(name?: string | null, billTo?: string | null) {
 }
 const quoteNo = (n?: number | null, rev?: string | null) => (n ? `Q${n}${rev ? `-${rev}` : ""}` : "—");
 
-export function computeWeek(data: WeekData, start: string, end: string) {
+/** First and last day of a calendar month (month is 1-12). */
+export function monthRange(year: number, month: number) {
+  const first = new Date(year, month - 1, 1);
+  const last = new Date(year, month, 0);
+  return { first, last, start: ymd(first), end: ymd(last) };
+}
+/** The last finished month (like the week, the report goes out after the month ends). */
+export function lastFinishedMonth(now: Date) {
+  const d = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  return { year: d.getFullYear(), month: d.getMonth() + 1 };
+}
+
+/** Everything that happened in a week (Mon to Sun) or a month, line by line. */
+export function computeWeek(data: WeekData, start: string, end: string, period: "week" | "month" = "week") {
   const inR = (d: string | null | undefined) => !!d && d >= start && d <= end;
   const localDay = (ts: string | null) => (ts ? ymd(new Date(ts)) : null);
 
-  // Days Monday to Sunday (a week cut at 1 Jan or 31 Dec still shows all 7 days).
-  const mon = new Date(start + "T00:00:00");
-  const back = (mon.getDay() + 6) % 7;
-  const days = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() - back + i);
-    return { date: ymd(d), label: d.toLocaleDateString("en-AU", { weekday: "short", day: "numeric" }), sales: 0, count: 0 };
+  // Week: days Monday to Sunday (a week cut at 1 Jan or 31 Dec still shows all 7 days). Month: every day of the month.
+  const first = new Date(start + "T00:00:00");
+  const back = period === "week" ? (first.getDay() + 6) % 7 : 0;
+  const nDays = period === "week" ? 7 : Math.round((new Date(end + "T00:00:00").getTime() - first.getTime()) / 86400000) + 1;
+  const days = Array.from({ length: nDays }, (_, i) => {
+    const d = new Date(first.getFullYear(), first.getMonth(), first.getDate() - back + i);
+    return {
+      date: ymd(d),
+      label: period === "week" ? d.toLocaleDateString("en-AU", { weekday: "short", day: "numeric" }) : String(d.getDate()),
+      weekend: d.getDay() === 0 || d.getDay() === 6,
+      sales: 0,
+      count: 0,
+    };
   });
 
   const invoices = data.invoices
