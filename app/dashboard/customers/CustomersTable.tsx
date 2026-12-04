@@ -60,7 +60,9 @@ function nameKey(n: string) {
     .replace(/[^a-z0-9]/g, "");
 }
 
-export default function CustomersTable({ initial, isAdmin, crmEnabled = false, grades = {} }: { initial: Customer[]; isAdmin: boolean; crmEnabled?: boolean; grades?: Record<string, Grade | null> }) {
+export default function CustomersTable({
+  initial, isAdmin, crmEnabled = false, grades = {}, contactText = {},
+}: { initial: Customer[]; isAdmin: boolean; crmEnabled?: boolean; grades?: Record<string, Grade | null>; contactText?: Record<string, string> }) {
   const supabase = createClient();
   const [customers, setCustomers] = useState(initial);
   const [showArchived, setShowArchived] = useState(false);
@@ -202,9 +204,22 @@ export default function CustomersTable({ initial, isAdmin, crmEnabled = false, g
     const ch = n.trim().charAt(0).toUpperCase();
     return /[A-Z]/.test(ch) ? ch : "#";
   };
+  // Search the name, address, main and accounts contacts (name, phone, email) and other contacts.
+  // Phone numbers match with or without spaces ("0412 345 678" = "0412345678").
+  const q = search.trim().toLowerCase();
+  const qDigits = q.replace(/[\s()+-]/g, "");
+  const matches = (c: Customer) => {
+    if (!q) return true;
+    const hay = [c.name, c.address, c.contact_name, c.contact_phone, c.contact_email, c.accounts_contact_name, c.accounts_contact_phone, c.accounts_contact_email, contactText[c.id]]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+    if (hay.includes(q)) return true;
+    return /^\d{3,}$/.test(qDigits) && hay.replace(/[\s()+-]/g, "").includes(qDigits);
+  };
   const base = customers
     .filter((c) => c.archived === showArchived)
-    .filter((c) => c.name.toLowerCase().includes(search.toLowerCase()))
+    .filter(matches)
     .filter((c) => catFilter === "All" || c.category === catFilter);
   const lettersWithRows = new Set(base.map((c) => firstLetter(c.name)));
   const visible = base
@@ -228,10 +243,10 @@ export default function CustomersTable({ initial, isAdmin, crmEnabled = false, g
 
       <div className="mt-4 flex items-center gap-4">
         <input
-          placeholder="Search customers..."
+          placeholder="Search name, contact, phone, email or address…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm"
+          className="rounded-lg border border-[var(--border)] w-full max-w-sm px-3 py-1.5 text-sm"
         />
         <button
           onClick={() => setShowArchived((s) => !s)}

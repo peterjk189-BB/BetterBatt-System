@@ -38,5 +38,13 @@ export default async function CustomersPage() {
     }
   }
 
-  return <CustomersTable initial={data ?? []} isAdmin={role === "admin"} crmEnabled={staff} grades={grades} />;
+  // Other contacts (supervisor etc.), so the search also finds a customer by any of their contacts.
+  const { data: contacts } = await supabase.from("customer_contacts").select("customer_id, name, role, phone, email");
+  const contactText: Record<string, string> = {};
+  for (const c of (contacts ?? []) as any[]) {
+    if (!c.customer_id) continue;
+    contactText[c.customer_id] = [contactText[c.customer_id], c.name, c.role, c.phone, c.email].filter(Boolean).join(" ");
+  }
+
+  return <CustomersTable initial={data ?? []} isAdmin={role === "admin"} crmEnabled={staff} grades={grades} contactText={contactText} />;
 }
