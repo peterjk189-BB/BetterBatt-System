@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { logAudit } from "@/lib/audit";
-import { ALL_TABS, defaultTabsForRole, effectiveTabs } from "@/lib/tabs";
+import { ALL_TABS, STAFF_ONLY_TABS, defaultTabsForRole, effectiveTabs } from "@/lib/tabs";
 
 type Role = "admin" | "office" | "installer";
 
@@ -573,7 +573,7 @@ export default function UsersTable({
             </div>
             <div className="flex-1 space-y-1 overflow-y-auto px-6 py-4">
               {ALL_TABS.map((t) => {
-                const disabled = t.adminOnly && tabsEditingUser.role !== "admin";
+                const disabled = (t.adminOnly && tabsEditingUser.role !== "admin") || (STAFF_ONLY_TABS.includes(t.key) && tabsEditingUser.role === "installer");
                 return (
                   <label
                     key={t.key}
@@ -600,7 +600,7 @@ export default function UsersTable({
                 <button
                   onClick={() =>
                     setTabsDraft(
-                      ALL_TABS.filter((t) => !t.adminOnly || tabsEditingUser.role === "admin").map((t) => t.key)
+                      ALL_TABS.filter((t) => (!t.adminOnly || tabsEditingUser.role === "admin") && !(STAFF_ONLY_TABS.includes(t.key) && tabsEditingUser.role === "installer")).map((t) => t.key)
                     )
                   }
                   className="text-accent underline"

@@ -113,6 +113,14 @@ export const ALL_TABS = [
     group: "Insights",
   },
   {
+    key: "maps",
+    href: "/dashboard/maps",
+    label: "Maps",
+    desc: "Quotes and jobs pinned on a map by status, with an area report",
+    adminOnly: false,
+    group: "Insights",
+  },
+  {
     key: "sales-report",
     href: "/dashboard/sales-report",
     label: "Sales Report",
@@ -131,6 +139,13 @@ export const ALL_TABS = [
     group: "Admin",
   },
 ] as const;
+
+/**
+ * Tabs for office and admin users only. Installers never get them (the page itself redirects them too),
+ * and every office/admin user has them even when a custom tab list was saved before the tab existed.
+ */
+export const STAFF_ONLY_TABS: readonly string[] = ["maps"];
+const isStaffRole = (role: string | null | undefined) => role === "admin" || role === "office";
 
 export type TabKey = (typeof ALL_TABS)[number]["key"];
 
@@ -159,7 +174,10 @@ export function defaultTabsForRole(role: string | null | undefined): string[] {
 
 /** The tab list that actually applies for this profile right now. */
 export function effectiveTabs(role: string | null | undefined, allowedTabs: string[] | null | undefined): string[] {
-  if (allowedTabs && allowedTabs.length > 0) return allowedTabs;
+  if (allowedTabs && allowedTabs.length > 0) {
+    if (!isStaffRole(role)) return allowedTabs.filter((k) => !STAFF_ONLY_TABS.includes(k));
+    return [...allowedTabs, ...STAFF_ONLY_TABS.filter((k) => !allowedTabs.includes(k))];
+  }
   if (allowedTabs && allowedTabs.length === 0) return []; // explicitly granted nothing
   return defaultTabsForRole(role);
 }
