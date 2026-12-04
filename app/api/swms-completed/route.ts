@@ -56,11 +56,22 @@ export async function POST(req: Request) {
   }
 
   const date = nextInspectionDate();
-  const { data: inserted, error } = await admin
+  const row = { ...prefillToRow(prefill), status: "Scheduled", inspection_date: date, created_by: user.id };
+  // auto_booked + the unique index from migration 0116 stop two installers'
+  // SWMS (completed at the same moment) booking the job twice.
+  let { data: inserted, error } = await admin
     .from("inspections")
-    .insert({ ...prefillToRow(prefill), status: "Scheduled", inspection_date: date, created_by: user.id })
+    .insert({ ...row, auto_booked: true })
     .select("id, inspection_number")
     .single();
+  if (error && (error.code === "23505" || /uq_inspections_auto_booked_work_order|duplicate key/i.test(error.message))) {
+    // Another installer's SWMS has just booked this work order's inspection.
+    return NextResponse.json({ ok: true, scheduled: false, reason: "Already booked" });
+  }
+  if (error && (error.code === "PGRST204" || error.code === "42703") && /auto_booked/.test(error.message)) {
+    // Migration 0116 not run yet: book the old way rather than not at all.
+    ({ data: inserted, error } = await admin.from("inspections").insert(row).select("id, inspection_number").single());
+  }
   if (error || !inserted) {
     // Un-claim so the next save can try again.
     await admin.from("swms").update({ inspection_notified_at: null }).eq("id", swms.id);
