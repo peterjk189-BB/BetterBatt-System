@@ -113,6 +113,29 @@ export default function JobMap({
   const [bounds, setBounds] = useState<{ s: number; w: number; n: number; e: number } | null>(null);
   const [mapErr, setMapErr] = useState("");
   const [locating, setLocating] = useState<{ done: number; total: number; note?: string } | null>(null);
+  const [fullScreen, setFullScreen] = useState(false);
+  const [showPanel, setShowPanel] = useState(true);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("bb.maps.fullPanel") === "0") setShowPanel(false);
+    } catch {}
+  }, []);
+  function togglePanel() {
+    setShowPanel((v) => {
+      try {
+        localStorage.setItem("bb.maps.fullPanel", v ? "0" : "1");
+      } catch {}
+      return !v;
+    });
+  }
+  useEffect(() => {
+    if (!fullScreen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFullScreen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [fullScreen]);
 
   const mapDiv = useRef<HTMLDivElement>(null);
   const mapRef = useRef<any>(null);
@@ -293,6 +316,12 @@ export default function JobMap({
     }
   }, [rings, mapReady]);
 
+  // The map has to re-measure itself whenever full screen or the side panel changes its size.
+  useEffect(() => {
+    const t = setTimeout(() => mapRef.current?.invalidateSize(), 60);
+    return () => clearTimeout(t);
+  }, [fullScreen, showPanel]);
+
   function flyTo(j: Pt) {
     setSel(j.id);
     mapRef.current?.flyTo([j.lat, j.lng], Math.max(mapRef.current.getZoom(), 13), { duration: 0.5 });
@@ -361,12 +390,12 @@ export default function JobMap({
   );
 
   return (
-    <div className="space-y-3">
+    <div className={fullScreen ? "fixed inset-0 z-[45] flex flex-col gap-3 overflow-hidden bg-[var(--bg)] p-3" : "space-y-3"}>
       <style>{`@media print { @page { size: A4 portrait; margin: 12mm } .leaflet-container { display: none } }`}</style>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Maps</h1>
-          <p className="text-sm text-[var(--muted)] print:hidden">Quotes and jobs pinned by status. Filter, zoom to an area and report on what&apos;s shown.</p>
+          <h1 className={fullScreen ? "text-lg font-bold" : "text-2xl font-bold"}>Maps</h1>
+          <p className={`text-sm text-[var(--muted)] print:hidden ${fullScreen ? "hidden" : ""}`}>Quotes and jobs pinned by status. Filter, zoom to an area and report on what&apos;s shown.</p>
           <p className="hidden text-sm print:block">
             {periodLabel} · {statusesOn.map((s) => STATUS_INFO[s].label).join(", ")} · {category === "all" ? "All customers" : category}
             {scope === "view" ? " · map area only" : ""}
@@ -394,6 +423,21 @@ export default function JobMap({
             aria-label="Search"
             className="h-9 w-56 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-base sm:text-sm"
           />
+          {fullScreen && (
+            <button
+              onClick={togglePanel}
+              aria-pressed={showPanel}
+              className={`h-9 rounded-md px-3 text-sm font-medium ${showPanel ? "bg-[#201f1c] text-white" : "border border-[var(--border)] hover:border-accent"}`}
+            >
+              {showPanel ? "Hide job & report panel" : "Show job & report panel"}
+            </button>
+          )}
+          <button
+            onClick={() => setFullScreen((f) => !f)}
+            className={`h-9 rounded-md px-3 text-sm font-medium ${fullScreen ? "bg-[#201f1c] text-white" : "border border-[var(--border)] hover:border-accent"}`}
+          >
+            {fullScreen ? "Exit full screen (Esc)" : "⛶ Full screen"}
+          </button>
         </div>
       </div>
 
@@ -410,8 +454,18 @@ export default function JobMap({
         </div>
       )}
 
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_410px] lg:items-start">
-        <div className="relative isolate h-[60vh] min-h-[360px] overflow-hidden rounded-xl border border-[var(--border)] lg:h-[calc(100vh-210px)] print:hidden">
+      <div
+        className={
+          fullScreen
+            ? `grid min-h-0 flex-1 gap-3 ${showPanel ? "grid-rows-[minmax(0,1fr)_minmax(0,40%)] lg:grid-cols-[minmax(0,1fr)_410px] lg:grid-rows-1" : "grid-cols-1"}`
+            : "grid gap-3 lg:grid-cols-[minmax(0,1fr)_410px] lg:items-start"
+        }
+      >
+        <div
+          className={`relative isolate overflow-hidden rounded-xl border border-[var(--border)] print:hidden ${
+            fullScreen ? "h-full min-h-[300px]" : "h-[60vh] min-h-[360px] lg:h-[calc(100vh-210px)]"
+          }`}
+        >
           <div ref={mapDiv} className="absolute inset-0 z-0" />
           {mapErr && <div className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-[var(--muted)]">{mapErr}. Check the internet connection and reload.</div>}
           <div className="absolute right-3 top-3 z-[500] flex flex-col gap-2">
@@ -420,13 +474,39 @@ export default function JobMap({
               Distance rings
             </button>
           </div>
+          {fullScreen && !showPanel && selected && (
+            <div className="absolute bottom-8 left-1/2 z-[600] w-[min(380px,calc(100%-24px))] -translate-x-1/2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-sm shadow-lg">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold">
+                  {selected.label}
+                  {selected.woLabel ? <span className="font-normal text-[var(--muted)]"> · {selected.woLabel}</span> : null}
+                </span>
+                <span className="flex items-center gap-2">
+                  <span className="rounded-full px-2 py-0.5 text-xs font-semibold text-white" style={{ background: STATUS_INFO[selected.status].color }}>
+                    {STATUS_INFO[selected.status].label}
+                  </span>
+                  <button onClick={() => setSel(null)} aria-label="Close" className="px-1 text-lg leading-none text-[var(--muted)]">×</button>
+                </span>
+              </div>
+              <div className="font-semibold">{selected.customer}</div>
+              <div className="text-[var(--muted)]">{selected.site}</div>
+              <div className="mt-1">
+                {money(selected.value)} ex GST · {selected.m2.toLocaleString("en-AU")} m² · {STATUS_INFO[selected.status].dateLabel.toLowerCase()} {fmtDate(selected.date)} · {selected.km.toFixed(1)} km
+              </div>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Link href={`/dashboard/quotes/${selected.id}`} className="rounded-md bg-[#201f1c] px-3 py-1.5 font-semibold text-white">Open quote</Link>
+                {selected.woId && <Link href={`/dashboard/work-orders/${selected.woId}`} className="rounded-md border border-[var(--border)] px-3 py-1.5 font-semibold">Work order</Link>}
+                <button onClick={togglePanel} className="rounded-md border border-[var(--border)] px-3 py-1.5 font-semibold">Show panel</button>
+              </div>
+            </div>
+          )}
           <div className="absolute bottom-6 left-2 z-[500] rounded bg-[var(--surface)]/90 px-2 py-1 text-xs text-[var(--muted)]">
             {shown.length} pinned
             {noAddress + notFound > 0 ? ` · ${noAddress + notFound} without a findable address` : ""}
           </div>
         </div>
 
-        <div className="space-y-3">
+        <div className={fullScreen ? (showPanel ? "min-h-0 space-y-3 overflow-y-auto" : "hidden print:block") : "space-y-3"}>
           {/* Selected job */}
           <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 print:hidden">
             {!selected ? (
