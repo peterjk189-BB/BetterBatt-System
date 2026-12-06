@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { getEffectiveRole } from "@/lib/currentUser";
 import SwmsEditor from "../SwmsEditor";
+import { swmsWorkOrderOptions } from "@/lib/swmsWorkOrderOptions";
 
 export default async function NewSwmsPage({
   searchParams,
@@ -50,5 +51,18 @@ export default async function NewSwmsPage({
     }
   }
 
-  return <SwmsEditor record={null} photos={[]} prefill={prefill} isAdmin={role === "admin"} autoStart={searchParams.start === "1" && !!prefill?.work_order_id} alertOnStart={role === "installer"} />;
+  const staff = role === "admin" || role === "office";
+  const workOrderOptions = staff ? await swmsWorkOrderOptions(supabase, prefill?.work_order_id) : null;
+
+  return (
+    <SwmsEditor
+      record={null}
+      photos={[]}
+      prefill={prefill}
+      isAdmin={role === "admin"}
+      autoStart={searchParams.start === "1" && !!prefill?.work_order_id}
+      alertOnStart={role === "installer"}
+      workOrderOptions={workOrderOptions}
+    />
+  );
 }
