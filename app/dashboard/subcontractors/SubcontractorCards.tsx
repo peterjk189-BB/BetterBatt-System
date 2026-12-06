@@ -44,11 +44,13 @@ export default function SubcontractorCards({
   avatarUrls,
   docsBySub,
   crewBySub,
+  concernsBySub = {},
 }: {
   subs: CardSub[];
   avatarUrls: Record<string, string>;
   docsBySub: Record<string, string[]>;
   crewBySub: Record<string, { whitecard_number: string | null }[]>;
+  concernsBySub?: Record<string, { count: number; serious: boolean }>;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
@@ -131,6 +133,11 @@ export default function SubcontractorCards({
                   </div>
                 ))}
               </div>
+              {!!concernsBySub[s.id]?.count && (
+                <p className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold ${concernsBySub[s.id].serious ? "bg-[#b91c1c] text-white" : "bg-[#fde8e8] text-[#b91c1c]"}`}>
+                  ⚠ {concernsBySub[s.id].count} open {concernsBySub[s.id].serious ? "serious " : ""}concern{concernsBySub[s.id].count === 1 ? "" : "s"} - see Performance
+                </p>
+              )}
               {!!s.work_types?.length && (
                 <div className="flex flex-wrap gap-1.5">
                   {s.work_types.map((w) => (

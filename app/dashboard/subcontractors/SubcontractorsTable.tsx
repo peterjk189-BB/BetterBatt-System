@@ -75,6 +75,7 @@ export default function SubcontractorsTable({
   invites = [],
   crewBySub = {},
   docsBySub = {},
+  concernsBySub = {},
 }: {
   initial: Subcontractor[];
   photos: ProfilePhoto[];
@@ -82,6 +83,7 @@ export default function SubcontractorsTable({
   invites?: Invite[];
   crewBySub?: Record<string, { whitecard_number: string | null }[]>;
   docsBySub?: Record<string, string[]>;
+  concernsBySub?: Record<string, { count: number; serious: boolean }>;
 }) {
   const supabase = createClient();
   const [subs, setSubs] = useState(initial);
@@ -251,7 +253,7 @@ export default function SubcontractorsTable({
         </div>
       </div>
 
-      {view === "cards" && <SubcontractorCards subs={visible} avatarUrls={avatarUrls} docsBySub={docsBySub} crewBySub={crewBySub} />}
+      {view === "cards" && <SubcontractorCards subs={visible} avatarUrls={avatarUrls} docsBySub={docsBySub} crewBySub={crewBySub} concernsBySub={concernsBySub} />}
 
       <div className={`mt-4 overflow-x-auto rounded-xl border border-[var(--border)] ${view === "cards" ? "hidden" : ""}`}>
         <table className="w-full whitespace-nowrap text-sm">

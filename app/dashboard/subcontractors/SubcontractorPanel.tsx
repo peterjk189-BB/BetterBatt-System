@@ -7,6 +7,7 @@ import { logAudit } from "@/lib/audit";
 import SubInsurance from "./SubInsurance";
 import SubWorkers from "./SubWorkers";
 import SubBanking from "./SubBanking";
+import SubPerformance from "./SubPerformance";
 
 export type Subcontractor = {
   id: string;
@@ -477,6 +478,8 @@ export default function SubcontractorPanel({
       <SubBanking subcontractor={subcontractor} onSubcontractorChange={onSubcontractorChange} />
 
       <SubWorkers subcontractorId={subcontractor.id} />
+
+      <SubPerformance subcontractorId={subcontractor.id} subcontractorName={subcontractor.name} isAdmin={isAdmin} />
 
       <div className="mt-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
         <h3 className="text-sm font-semibold uppercase tracking-wide text-[var(--muted)]">Contractor&rsquo;s own documents</h3>
