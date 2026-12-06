@@ -52,10 +52,6 @@ export async function POST(req: Request) {
     insurance_policy: str(d.insurance_policy, 60),
     insurance_cover: str(d.insurance_cover, 20).replace(/\D/g, ""),
     insurance_expiry: isoDate(d.insurance_expiry),
-    employs_workers: typeof d.employs_workers === "boolean" ? d.employs_workers : null,
-    workers_comp_insurer: str(d.workers_comp_insurer),
-    workers_comp_policy: str(d.workers_comp_policy, 60),
-    workers_comp_expiry: isoDate(d.workers_comp_expiry),
     vehicle_rego: str(d.vehicle_rego, 20),
     work_types: strList(d.work_types),
     service_areas: strList(d.service_areas),
@@ -94,10 +90,6 @@ export async function POST(req: Request) {
     missing.push("current public liability details");
   }
   if (!(Number(data.insurance_cover) >= MIN_PL_COVER)) missing.push(`public liability cover of at least $${MIN_PL_COVER.toLocaleString("en-AU")}`);
-  if (data.employs_workers === null) missing.push("whether you employ anyone");
-  if (!data.workers_comp_insurer || !data.workers_comp_expiry || data.workers_comp_expiry < today) {
-    missing.push(data.employs_workers ? "current WorkCover details" : "current accident & illness cover details");
-  }
   if (!data.work_types.length) missing.push("the work you install");
   if (!data.service_areas.length) missing.push("the areas you'll work in");
   if (!data.years_experience) missing.push("years installing");
@@ -124,7 +116,6 @@ export async function POST(req: Request) {
   if (!has("whitecard")) missing.push("White Card photo");
   if (!has("insurance")) missing.push("public liability certificate");
   if (!has("heights")) missing.push("working at heights ticket");
-  if (!has("workers_comp")) missing.push(data.employs_workers ? "WorkCover certificate" : "accident & illness certificate");
 
   if (missing.length) {
     return NextResponse.json({ error: `Please complete: ${missing.join(", ")}.` }, { status: 400 });

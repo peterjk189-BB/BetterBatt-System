@@ -96,8 +96,7 @@ Send a new subcontractor a private link from **Subcontractors → Onboarding
 invites**. On their phone they fill in, in order: about them & their business
 (ABN lookup, structure, ACN, emergency contact), licences & tickets (driver's
 licence, White Card, working at heights, EEC Certified Insulation Installer,
-first aid, asbestos), insurance (public liability, plus WorkCover if they employ
-anyone or personal accident & illness if not, and vehicle), work profile (work
+first aid, asbestos), insurance (public liability and vehicle), work profile (work
 types, areas, gear, crew with White Cards, two trade references), banking,
 optional in-app invoicing, then the working agreement plus SWMS, site rules,
 independent contractor and privacy acknowledgements, signed on screen.

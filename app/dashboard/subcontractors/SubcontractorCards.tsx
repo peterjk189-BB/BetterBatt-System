@@ -127,7 +127,7 @@ export default function SubcontractorCards({
               </div>
               <div className="grid grid-cols-2 gap-2">
                 {c.checks.map((k) => (
-                  <div key={k.key} className="rounded-lg bg-[#f7f6f3] px-2.5 py-2">
+                  <div key={k.key} className={`rounded-lg bg-[#f7f6f3] px-2.5 py-2 ${k.key === "pl" ? "col-span-2" : ""}`}>
                     <p className="text-[11px] font-semibold text-[var(--muted)]">{k.label}</p>
                     <p className={`truncate text-[13px] ${VALUE[k.tone]}`}>{k.value}</p>
                   </div>
