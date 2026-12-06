@@ -103,6 +103,7 @@ export default function SwmsList({ initial }: { initial: Row[] }) {
               <th className="px-4 py-2.5">SWMS</th>
               <th className="px-4 py-2.5">Date</th>
               <th className="px-4 py-2.5">Job type</th>
+              <th className="px-4 py-2.5">Builder</th>
               <th className="px-4 py-2.5">Site</th>
               <th className="px-4 py-2.5">Linked</th>
               <th className="px-4 py-2.5">Status</th>
@@ -118,8 +119,9 @@ export default function SwmsList({ initial }: { initial: Row[] }) {
                 </td>
                 <td className="px-4 py-3 text-[var(--muted)]">{fmtDate(r.job_date)}</td>
                 <td className="px-4 py-3">{r.job_type}</td>
+                <td className="px-4 py-3">{r.builder_name || <span className="text-[var(--muted)]">—</span>}</td>
                 <td className="px-4 py-3">
-                  <div className="font-medium">{r.site_address || r.builder_name || "—"}</div>
+                  <div className="font-medium">{r.site_address || "—"}</div>
                   {r.suburb && <div className="text-xs text-[var(--muted)]">{r.suburb}</div>}
                 </td>
                 <td className="px-4 py-3 text-xs text-[var(--muted)]">
@@ -132,7 +134,7 @@ export default function SwmsList({ initial }: { initial: Row[] }) {
             ))}
             {visible.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-4 py-10 text-center text-[var(--muted)]">
+                <td colSpan={7} className="px-4 py-10 text-center text-[var(--muted)]">
                   No SWMS / JSA records{search ? " match that search" : showArchived ? " archived" : " yet"}.
                 </td>
               </tr>
