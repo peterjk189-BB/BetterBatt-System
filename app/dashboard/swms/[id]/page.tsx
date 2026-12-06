@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getEffectiveRole } from "@/lib/currentUser";
 import SwmsEditor from "../SwmsEditor";
+import { swmsWorkOrderOptions } from "@/lib/swmsWorkOrderOptions";
 
 export default async function SwmsRecordPage({ params }: { params: { id: string } }) {
   const supabase = await createClient();
@@ -28,5 +29,16 @@ export default async function SwmsRecordPage({ params }: { params: { id: string 
   }
   const photosWithSection = (photos ?? []).map((p: any) => ({ ...p, swms_section: sectionById[p.id] ?? null }));
 
-  return <SwmsEditor record={record as any} photos={photosWithSection as any} prefill={null} isAdmin={role === "admin"} />;
+  const staff = role === "admin" || role === "office";
+  const workOrderOptions = staff ? await swmsWorkOrderOptions(supabase, (record as any).work_order_id) : null;
+
+  return (
+    <SwmsEditor
+      record={record as any}
+      photos={photosWithSection as any}
+      prefill={null}
+      isAdmin={role === "admin"}
+      workOrderOptions={workOrderOptions}
+    />
+  );
 }

@@ -39,6 +39,7 @@ import {
   type SwmsRecord,
 } from "@/lib/swms";
 import SwmsPhotos from "./SwmsPhotos";
+import WorkOrderLink, { type WorkOrderOption } from "./WorkOrderLink";
 
 type SaveState = "idle" | "dirty" | "saving" | "saved" | "error";
 
@@ -61,7 +62,10 @@ export default function SwmsEditor({
   isAdmin,
   autoStart = false,
   alertOnStart = false,
+  workOrderOptions = null,
 }: {
+  /** Office/admin only: work orders this SWMS can be linked to. Null hides the link field. */
+  workOrderOptions?: WorkOrderOption[] | null;
   record: (SwmsRecord & { work_orders?: { wo_number: string } | null; projects?: { quote_number: number } | null }) | null;
   photos: SwmsPhoto[];
   prefill: { work_order_id?: string; project_id?: string; site_address?: string; suburb?: string; builder_name?: string } | null;
@@ -349,7 +353,30 @@ export default function SwmsEditor({
     router.refresh();
   }
 
-  const woNumber = record?.work_orders?.wo_number;
+  const linkedOption = workOrderOptions?.find((o) => o.id === form.work_order_id) || null;
+  const woNumber =
+    linkedOption?.wo_number || (form.work_order_id && form.work_order_id === record?.work_order_id ? record?.work_orders?.wo_number : null);
+
+  function linkWorkOrder(wo: WorkOrderOption) {
+    setForm((f) => ({
+      ...f,
+      work_order_id: wo.id,
+      project_id: wo.project_id || f.project_id,
+      // Only fill details the installer left blank — never overwrite what's on the SWMS.
+      builder_name: f.builder_name.trim() ? f.builder_name : wo.projects?.customers?.name || "",
+      site_address: f.site_address.trim() ? f.site_address : wo.projects?.address || "",
+      suburb: f.suburb.trim() ? f.suburb : wo.projects?.suburb || "",
+    }));
+    if (id && number) {
+      logAudit(supabase, { eventType: "update", entityType: "SWMS/JSA", entityId: id, entityLabel: `SWMS${number}`, details: `Linked to WO ${wo.wo_number}` });
+    }
+  }
+  function unlinkWorkOrder() {
+    setForm((f) => ({ ...f, work_order_id: "" }));
+    if (id && number) {
+      logAudit(supabase, { eventType: "update", entityType: "SWMS/JSA", entityId: id, entityLabel: `SWMS${number}`, details: "Unlinked from work order" });
+    }
+  }
   const quoteNumber = record?.projects?.quote_number ? quoteLabel(record.projects) : null;
   const statusLine =
     saveState === "saving"
@@ -471,6 +498,18 @@ export default function SwmsEditor({
           <Field label="Suburb" className="col-span-2">
             <input className={inputCls} value={form.suburb} onChange={(e) => set("suburb", e.target.value)} />
           </Field>
+          {workOrderOptions && (
+            <div className="col-span-2 flex min-w-0 flex-col gap-1 text-sm sm:col-span-4">
+              <span className="text-[var(--muted)]">Linked work order</span>
+              <WorkOrderLink
+                options={workOrderOptions}
+                linkedId={form.work_order_id}
+                linkedNumber={woNumber || null}
+                onLink={linkWorkOrder}
+                onUnlink={unlinkWorkOrder}
+              />
+            </div>
+          )}
         </div>
       </Section>
 
