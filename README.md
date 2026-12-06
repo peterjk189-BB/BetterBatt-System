@@ -89,3 +89,29 @@ grant usage, select on sequence public.<seq> to authenticated, service_role;
 
 No `anon` grant — nothing in Coverage reads tables without a login (the public
 quote page uses the service-role client). Keep row level security on as well.
+
+## Subcontractor onboarding (v2)
+
+Send a new subcontractor a private link from **Subcontractors → Onboarding
+invites**. On their phone they fill in, in order: about them & their business
+(ABN lookup, structure, ACN, emergency contact), licences & tickets (driver's
+licence, White Card, working at heights, EEC Certified Insulation Installer,
+first aid, asbestos), insurance (public liability, plus WorkCover if they employ
+anyone or personal accident & illness if not, and vehicle), work profile (work
+types, areas, gear, crew with White Cards, two trade references), banking,
+optional in-app invoicing, then the working agreement plus SWMS, site rules,
+independent contractor and privacy acknowledgements, signed on screen.
+Progress is saved on their phone, so they can stop and come back to the link.
+
+Approving copies everything onto the subcontractor record, files the
+documents, adds their crew as installers and sets the insurance reminders.
+
+**One-time setup**
+1. Run `supabase/migrations/0118_subcontractor_onboarding_v2.sql` in the
+   Supabase SQL Editor.
+2. Optional ABN lookup: register (free) for an ABR web services GUID at
+   abr.business.gov.au → Web services, and add it in Vercel as `ABR_GUID`.
+   Without it the form just skips the lookup.
+
+The minimum public liability cover is `MIN_PL_COVER` in `lib/onboarding.ts`
+($20 million); the lists of work types, areas and gear are in the same file.

@@ -60,7 +60,7 @@ export async function POST(req: Request) {
       html: brandedEmailHtml({
         previewText: "Please fill in your details and sign our working agreement.",
         heading: "Welcome to Better Batt Insulation",
-        bodyHtml: `<p>Hi ${esc(first || "there")},</p><p>Please use the button below to fill in your business details, upload your photo ID, White Card and insurance certificate, and read and sign our working agreement. It takes about 10 minutes on your phone. Have your ABN and bank details handy.</p><p>This link is just for you and expires in 14 days.</p>`,
+        bodyHtml: `<p>Hi ${esc(first || "there")},</p><p>Please use the button below to fill in your business details, upload your photo ID, White Card, tickets and insurance certificates, tell us about the work you do, and read and sign our working agreement. It takes about 20 minutes on your phone, and you can stop and come back to it. Have your ABN, insurance certificates, bank details and two trade references handy.</p><p>This link is just for you and expires in 14 days.</p>`,
         buttonText: "Start onboarding",
         buttonUrl: link,
       }),
