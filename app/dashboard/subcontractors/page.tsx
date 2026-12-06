@@ -4,7 +4,7 @@ import SubcontractorsTable from "./SubcontractorsTable";
 
 export default async function SubcontractorsPage() {
   const supabase = await createClient();
-  const [{ data }, { data: photos }, role] = await Promise.all([
+  const [{ data }, { data: photos }, role, { data: workers }, { data: docs }] = await Promise.all([
     supabase.from("subcontractors").select("*").order("name"),
     supabase
       .from("attachments")
@@ -13,7 +13,18 @@ export default async function SubcontractorsPage() {
       .not("subcontractor_id", "is", null)
       .order("created_at", { ascending: false }),
     getEffectiveRole(),
+    // For the card view's ready-to-book checks.
+    supabase.from("subcontractor_workers").select("subcontractor_id, whitecard_number").eq("active", true).eq("archived", false),
+    supabase
+      .from("attachments")
+      .select("subcontractor_id, category")
+      .not("subcontractor_id", "is", null)
+      .in("category", ["White Card", "Working at Heights", "Workers Comp Certificate", "Insurance Certificate"]),
   ]);
+  const crewBySub: Record<string, { whitecard_number: string | null }[]> = {};
+  for (const w of workers ?? []) (crewBySub[w.subcontractor_id] ??= []).push({ whitecard_number: w.whitecard_number });
+  const docsBySub: Record<string, string[]> = {};
+  for (const d of docs ?? []) if (d.subcontractor_id) (docsBySub[d.subcontractor_id] ??= []).push(d.category);
   // Onboarding applications are admin-only (ID photos + banking details).
   let invites: any[] = [];
   if (role === "admin") {
@@ -24,5 +35,5 @@ export default async function SubcontractorsPage() {
       .order("created_at", { ascending: false });
     invites = inv ?? [];
   }
-  return <SubcontractorsTable initial={data ?? []} photos={photos ?? []} isAdmin={role === "admin"} invites={invites} />;
+  return <SubcontractorsTable initial={data ?? []} photos={photos ?? []} isAdmin={role === "admin"} invites={invites} crewBySub={crewBySub} docsBySub={docsBySub} />;
 }
