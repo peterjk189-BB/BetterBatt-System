@@ -234,6 +234,8 @@ export default function OnboardingInvites({
   );
 }
 
+const dateAU = (iso?: string | null) => (iso ? new Date(iso + "T00:00:00").toLocaleDateString("en-AU") : "");
+
 function Row({ k, v }: { k: string; v: string | null | undefined }) {
   return (
     <div className="flex gap-3 py-1 text-sm">
@@ -304,7 +306,40 @@ function ReviewModal({ invite, onClose, onDone }: { invite: Invite; onClose: () 
       .single();
     if (error || !sub) {
       setBusy(false);
-      return setErr((error?.message || "Could not create the subcontractor") + " (has migration 0030 been run?)");
+      return setErr((error?.message || "Could not create the subcontractor") + " (have migrations 0030 and 0118 been run?)");
+    }
+
+    // Onboarding v2 details (migration 0118). Saved separately so an older database still approves.
+    const v2 = {
+      date_of_birth: d.date_of_birth || null,
+      emergency_contact: d.emergency_contact || null,
+      business_structure: d.business_structure || null,
+      acn: d.acn || null,
+      workers_comp_type: d.employs_workers == null ? null : d.employs_workers ? "WorkCover" : "Personal accident & illness",
+      workers_comp_insurer: d.workers_comp_insurer || null,
+      workers_comp_policy: d.workers_comp_policy || null,
+      workers_comp_expiry: d.workers_comp_expiry || null,
+      vehicle_rego: d.vehicle_rego || null,
+      tickets: d.tickets?.length ? d.tickets : null,
+      work_types: d.work_types?.length ? d.work_types : null,
+      service_areas: d.service_areas?.length ? d.service_areas : null,
+      equipment: d.equipment?.length ? d.equipment : null,
+      years_experience: d.years_experience ? Number(d.years_experience) || null : null,
+      available_from: d.available_from || null,
+      trade_references: d.references?.length ? d.references : null,
+      acknowledgements: d.acknowledgements && Object.keys(d.acknowledgements).length ? d.acknowledgements : null,
+    };
+    const warnings: string[] = [];
+    if (Object.values(v2).some((v) => v !== null)) {
+      const { error: v2Err } = await supabase.from("subcontractors").update(v2).eq("id", sub.id);
+      if (v2Err) warnings.push(`Some onboarding details (tickets, WorkCover, work profile) weren't saved - run migration 0118. (${v2Err.message})`);
+    }
+    // Crew members become this subcontractor's installers.
+    if (d.crew?.length) {
+      const { error: crewErr } = await supabase.from("subcontractor_workers").insert(
+        d.crew.map((c) => ({ subcontractor_id: sub.id, name: c.name, phone: c.phone || null, whitecard_number: c.whitecard_number || null }))
+      );
+      if (crewErr) warnings.push(`Crew members weren't added: ${crewErr.message}`);
     }
 
     // Optional tax invoicing: switch it on if they asked for it (needs migration 0079; ignored until then).
@@ -334,7 +369,8 @@ function ReviewModal({ invite, onClose, onDone }: { invite: Invite; onClose: () 
     if (user && d.insurance_expiry) await setInsuranceReminders(supabase, sub, d.insurance_expiry, user.id);
     logAudit(supabase, { eventType: "create", entityType: "subcontractor", entityId: sub.id, entityLabel: sub.name, details: "Approved from onboarding link" });
     setBusy(false);
-    if (attErr) alert(`Subcontractor created, but some documents didn't attach: ${attErr.message}`);
+    if (attErr) warnings.push(`Some documents didn't attach: ${attErr.message}`);
+    if (warnings.length) alert(`Subcontractor created, but:\n\n${warnings.join("\n\n")}`);
     onDone(sub);
   }
 
@@ -370,13 +406,48 @@ function ReviewModal({ invite, onClose, onDone }: { invite: Invite; onClose: () 
           <Row k="Address" v={`${d.address}${d.postcode ? " " + d.postcode : ""}`} />
           <Row k="Mobile" v={d.phone} />
           <Row k="Email" v={d.email} />
-          <Row k="White Card no." v={d.whitecard_number} />
+          <Row k="Structure" v={[d.business_structure, d.acn ? `ACN ${d.acn}` : ""].filter(Boolean).join(" · ")} />
+          <Row k="Date of birth" v={dateAU(d.date_of_birth)} />
+          <Row k="Emergency contact" v={d.emergency_contact} />
+
+          <p className="mt-4 text-xs font-semibold uppercase text-[var(--muted)]">Licences &amp; tickets</p>
+          <Row k="White Card no." v={[d.whitecard_number, d.whitecard_state].filter(Boolean).join(" · ")} />
+          {(d.tickets ?? []).map((t) => (
+            <Row
+              key={t.type}
+              k={t.type}
+              v={[t.number, t.issued ? `done ${dateAU(t.issued)}` : "", t.expiry ? `expires ${dateAU(t.expiry)}` : ""].filter(Boolean).join(" · ") || "Uploaded"}
+            />
+          ))}
 
           <p className="mt-4 text-xs font-semibold uppercase text-[var(--muted)]">Insurance</p>
           <Row k="Insurer" v={d.insurance_insurer} />
           <Row k="Policy no." v={d.insurance_policy} />
           <Row k="Cover" v={d.insurance_cover ? "$" + Number(d.insurance_cover).toLocaleString("en-AU") : ""} />
           <Row k="Expiry" v={d.insurance_expiry ? new Date(d.insurance_expiry + "T00:00:00").toLocaleDateString("en-AU") : ""} />
+
+          {d.employs_workers != null && (
+            <>
+              <Row k={d.employs_workers ? "WorkCover" : "Accident & illness"} v={[d.workers_comp_insurer, d.workers_comp_policy].filter(Boolean).join(" · ")} />
+              <Row k="Expiry" v={dateAU(d.workers_comp_expiry)} />
+            </>
+          )}
+          {d.vehicle_rego && <Row k="Vehicle rego" v={d.vehicle_rego} />}
+
+          {!!(d.work_types?.length || d.service_areas?.length) && (
+            <>
+              <p className="mt-4 text-xs font-semibold uppercase text-[var(--muted)]">Work profile</p>
+              <Row k="Installs" v={(d.work_types ?? []).join(", ")} />
+              <Row k="Areas" v={(d.service_areas ?? []).join(", ")} />
+              <Row k="Own gear" v={(d.equipment ?? []).join(", ")} />
+              <Row k="Years installing" v={d.years_experience} />
+              <Row k="Can start" v={dateAU(d.available_from)} />
+              <Row k="Crew" v={(d.crew ?? []).map((c) => `${c.name}${c.whitecard_number ? ` (WC ${c.whitecard_number})` : ""}`).join(", ") || "Just themselves"} />
+              {(d.references ?? []).map((r, i) => (
+                <Row key={i} k={`Reference ${i + 1}`} v={[r.company, r.contact, r.phone].filter(Boolean).join(" · ")} />
+              ))}
+            </>
+          )}
 
           <p className="mt-4 text-xs font-semibold uppercase text-[var(--muted)]">Banking</p>
           <Row k="Account name" v={d.bank_account_name} />
