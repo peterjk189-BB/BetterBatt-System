@@ -11,7 +11,6 @@ export const FILE_KINDS = [
   "first_aid",
   "asbestos",
   "insurance",
-  "workers_comp",
   "vehicle",
   "ticket",
 ] as const;

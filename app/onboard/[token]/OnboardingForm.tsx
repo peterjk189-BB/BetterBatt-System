@@ -292,9 +292,6 @@ export default function OnboardingForm({
     insurance_policy: "",
     insurance_cover: "",
     insurance_expiry: "",
-    workers_comp_insurer: "",
-    workers_comp_policy: "",
-    workers_comp_expiry: "",
     vehicle_rego: "",
     years_experience: "",
     available_from: "",
@@ -303,7 +300,6 @@ export default function OnboardingForm({
     bank_account_number: "",
     invoicing_opt_in: false,
   });
-  const [employs, setEmploys] = useState<boolean | null>(null);
   const [tickets, setTickets] = useState<Record<string, TicketInput>>({});
   const [workTypes, setWorkTypes] = useState<string[]>([]);
   const [areas, setAreas] = useState<string[]>([]);
@@ -331,7 +327,6 @@ export default function OnboardingForm({
       if (raw) {
         const d = JSON.parse(raw);
         if (d.f) setF((cur) => ({ ...cur, ...d.f }));
-        if (typeof d.employs === "boolean") setEmploys(d.employs);
         if (d.tickets) setTickets(d.tickets);
         if (Array.isArray(d.workTypes)) setWorkTypes(d.workTypes);
         if (Array.isArray(d.areas)) setAreas(d.areas);
@@ -354,11 +349,11 @@ export default function OnboardingForm({
   useEffect(() => {
     if (!loaded.current || done) return;
     try {
-      window.localStorage.setItem(draftKey, JSON.stringify({ step, f, employs, tickets, workTypes, areas, equipment, crew, refs, files }));
+      window.localStorage.setItem(draftKey, JSON.stringify({ step, f, tickets, workTypes, areas, equipment, crew, refs, files }));
     } catch {
       /* ignore */
     }
-  }, [draftKey, done, step, f, employs, tickets, workTypes, areas, equipment, crew, refs, files]);
+  }, [draftKey, done, step, f, tickets, workTypes, areas, equipment, crew, refs, files]);
 
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   const has = (k: string) => files.some((x) => x.kind === k);
@@ -432,10 +427,6 @@ export default function OnboardingForm({
       if (!f.insurance_insurer.trim() || !f.insurance_policy.trim()) return "Please enter the public liability insurer and policy number.";
       if (!(Number(digits(f.insurance_cover)) >= MIN_PL_COVER)) return `Public liability cover must be at least $${MIN_PL_COVER.toLocaleString("en-AU")}.`;
       if (!f.insurance_expiry || f.insurance_expiry < today()) return "Please enter a public liability expiry date in the future.";
-      if (employs === null) return "Please tell us whether you employ anyone.";
-      if (!has("workers_comp")) return employs ? "Please upload your WorkCover certificate of currency." : "Please upload your personal accident & illness certificate.";
-      if (!f.workers_comp_insurer.trim()) return employs ? "Please enter your WorkCover insurer." : "Please enter your accident & illness insurer.";
-      if (!f.workers_comp_expiry || f.workers_comp_expiry < today()) return "Please enter a future expiry date for that cover.";
     }
     if (s === 4) {
       if (!workTypes.length) return "Please choose at least one type of work you install.";
@@ -488,7 +479,6 @@ export default function OnboardingForm({
     const now = new Date().toISOString();
     const data = {
       ...f,
-      employs_workers: employs,
       tickets: TICKETS.filter((t) => has(t.kind)).map((t) => ({ type: t.label, ...tk(t.key) })),
       work_types: workTypes,
       service_areas: areas,
@@ -589,7 +579,6 @@ export default function OnboardingForm({
                   ["White Card", "construction induction card"],
                   ["Working at heights ticket", "plus any others: EEC Certified Insulation Installer, first aid, asbestos awareness"],
                   ["Public liability certificate of currency", `minimum $${(MIN_PL_COVER / 1_000_000).toLocaleString("en-AU")} million cover`],
-                  ["WorkCover certificate", "if you employ anyone - otherwise your personal accident & illness cover"],
                   ["Bank details", "BSB and account number"],
                   ["Two trade references", "builders or contractors you've worked for"],
                   ["Your crew's White Card numbers", "if anyone works with you"],
@@ -681,45 +670,6 @@ export default function OnboardingForm({
               <Field title="Policy number *"><input className={input} value={f.insurance_policy} onChange={set("insurance_policy")} /></Field>
               <Field title="Cover amount ($) *" hint="E.g. 20000000"><input className={input} inputMode="numeric" value={f.insurance_cover} onChange={set("insurance_cover")} /></Field>
               <Field title="Expiry date *"><input className={input} type="date" value={f.insurance_expiry} onChange={set("insurance_expiry")} /></Field>
-            </Section>
-
-            <Section title="Do you employ anyone? *" hint="Including offsiders, apprentices, or yourself as a paid director of your own company.">
-              <div className="flex gap-2">
-                {[
-                  [true, "Yes"],
-                  [false, "No, just me"],
-                ].map(([v, t]) => (
-                  <button
-                    key={String(v)}
-                    type="button"
-                    aria-pressed={employs === v}
-                    onClick={() => setEmploys(v as boolean)}
-                    className={`flex-1 rounded-lg border py-3 text-sm ${employs === v ? "border-accent bg-accent font-semibold text-white" : "border-[var(--border)] bg-white"}`}
-                  >
-                    {t as string}
-                  </button>
-                ))}
-              </div>
-              {employs !== null && (
-                <>
-                  <p className="text-sm">
-                    {employs ? (
-                      <>
-                        <strong>WorkCover (WorkSafe Victoria).</strong> Upload your WorkCover certificate of currency showing your workers are covered.
-                      </>
-                    ) : (
-                      <>
-                        <strong>Personal accident &amp; illness.</strong> Sole traders generally can't claim WorkCover for themselves, so we ask for your own injury cover (personal
-                        accident &amp; illness or income protection).
-                      </>
-                    )}
-                  </p>
-                  <UploadSlot token={token} kind="workers_comp" title={employs ? "WorkCover certificate of currency" : "Accident & illness certificate"} required files={files} onChange={setFiles} />
-                  <Field title="Insurer *"><input className={input} value={f.workers_comp_insurer} onChange={set("workers_comp_insurer")} /></Field>
-                  <Field title="Policy number"><input className={input} value={f.workers_comp_policy} onChange={set("workers_comp_policy")} /></Field>
-                  <Field title="Expiry date *"><input className={input} type="date" value={f.workers_comp_expiry} onChange={set("workers_comp_expiry")} /></Field>
-                </>
-              )}
             </Section>
 
             <Section title="Vehicle" hint="Optional: the ute or van you'll bring to site.">

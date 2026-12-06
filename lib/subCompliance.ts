@@ -8,21 +8,18 @@ export type ComplianceSub = {
   active: boolean;
   whitecard_number?: string | null;
   insurance_expiry?: string | null;
-  workers_comp_type?: string | null;
-  workers_comp_expiry?: string | null;
   tickets?: { type?: string }[] | null;
 };
 
 export type ComplianceResult = { state: ComplianceState; banner: string; checks: ComplianceCheck[] };
 
-const monthYear = (iso: string) => new Date(iso + "T00:00:00").toLocaleDateString("en-AU", { month: "short", year: "numeric" });
 const dayMonthYear = (iso: string) => new Date(iso + "T00:00:00").toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
 
 /**
  * Whether a subcontractor can be booked today, from what's on file:
- * - Do not book: public liability or WorkCover / accident cover missing-and-expired, or expired.
+ * - Do not book: public liability missing or expired.
  * - Needs attention: something expires within 30 days, or a White Card, working at heights
- *   ticket, WorkCover / accident cover or crew White Card isn't on file.
+ *   ticket or crew White Card isn't on file.
  * - Ready to book: everything above is on file and current.
  *
  * `docs` is the set of attachment categories held for the subcontractor; `crew` their active installers.
@@ -56,22 +53,6 @@ export function subCompliance(sub: ComplianceSub, docs: Set<string>, crew: { whi
     checks.push({ key: "pl", label: "Public liability", value: `${dayMonthYear(sub.insurance_expiry!)} · ${pl.days}d`, tone: "soon" });
   } else {
     checks.push({ key: "pl", label: "Public liability", value: dayMonthYear(sub.insurance_expiry!), tone: "ok" });
-  }
-
-  // WorkCover (employs workers) or personal accident & illness (sole operator)
-  const wkLabel = sub.workers_comp_type === "WorkCover" ? "WorkCover" : sub.workers_comp_type ? "PA&I" : "";
-  const wk = insuranceStatus(sub.workers_comp_expiry);
-  if (wk.tone === "none") {
-    missing = true;
-    checks.push({ key: "wk", label: "WorkCover / PA&I", value: "Not on file", tone: "bad" });
-  } else if (wk.tone === "expired") {
-    stop = true;
-    checks.push({ key: "wk", label: "WorkCover / PA&I", value: `${wkLabel} ${wk.label.toLowerCase()}`.trim(), tone: "bad" });
-  } else if (wk.tone === "soon") {
-    expiring = true;
-    checks.push({ key: "wk", label: "WorkCover / PA&I", value: `${wkLabel} · ${wk.days}d left`.replace(/^ · /, ""), tone: "soon" });
-  } else {
-    checks.push({ key: "wk", label: "WorkCover / PA&I", value: `${wkLabel} · ${monthYear(sub.workers_comp_expiry!)}`.replace(/^ · /, ""), tone: "ok" });
   }
 
   // Working at heights
