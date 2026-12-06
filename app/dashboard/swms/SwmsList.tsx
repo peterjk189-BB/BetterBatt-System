@@ -12,6 +12,7 @@ type Row = {
   job_type: JobType;
   status: SwmsStatus;
   builder_name: string | null;
+  subcontractor_name: string | null;
   site_address: string | null;
   suburb: string | null;
   work_order_id: string | null;
@@ -39,7 +40,7 @@ export default function SwmsList({ initial }: { initial: Row[] }) {
       .filter((r) => filter === "All" || r.status === filter)
       .filter((r) => {
         if (!q) return true;
-        return [`swms${r.swms_number}`, r.builder_name, r.site_address, r.suburb, r.job_type]
+        return [`swms${r.swms_number}`, r.builder_name, r.subcontractor_name, r.site_address, r.suburb, r.job_type]
           .filter(Boolean)
           .some((s) => String(s).toLowerCase().includes(q));
       });
@@ -88,7 +89,7 @@ export default function SwmsList({ initial }: { initial: Row[] }) {
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search address, builder, job…"
+          placeholder="Search address, builder, subcontractor…"
           className="ml-auto w-full max-w-xs rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm sm:w-auto"
         />
         <button onClick={() => setShowArchived((s) => !s)} className="text-sm text-[var(--muted)] hover:underline">
@@ -104,6 +105,7 @@ export default function SwmsList({ initial }: { initial: Row[] }) {
               <th className="px-4 py-2.5">Date</th>
               <th className="px-4 py-2.5">Job type</th>
               <th className="px-4 py-2.5">Builder</th>
+              <th className="px-4 py-2.5">Subcontractor</th>
               <th className="px-4 py-2.5">Site</th>
               <th className="px-4 py-2.5">Linked</th>
               <th className="px-4 py-2.5">Status</th>
@@ -120,6 +122,7 @@ export default function SwmsList({ initial }: { initial: Row[] }) {
                 <td className="px-4 py-3 text-[var(--muted)]">{fmtDate(r.job_date)}</td>
                 <td className="px-4 py-3">{r.job_type}</td>
                 <td className="px-4 py-3">{r.builder_name || <span className="text-[var(--muted)]">—</span>}</td>
+                <td className="px-4 py-3">{r.subcontractor_name || <span className="text-[var(--muted)]">—</span>}</td>
                 <td className="px-4 py-3">
                   <div className="font-medium">{r.site_address || "—"}</div>
                   {r.suburb && <div className="text-xs text-[var(--muted)]">{r.suburb}</div>}
@@ -134,7 +137,7 @@ export default function SwmsList({ initial }: { initial: Row[] }) {
             ))}
             {visible.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-4 py-10 text-center text-[var(--muted)]">
+                <td colSpan={8} className="px-4 py-10 text-center text-[var(--muted)]">
                   No SWMS / JSA records{search ? " match that search" : showArchived ? " archived" : " yet"}.
                 </td>
               </tr>
