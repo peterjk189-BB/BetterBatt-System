@@ -7,6 +7,7 @@ import { logAudit } from "@/lib/audit";
 import MergeBox from "./MergeBox";
 import SubcontractorPanel, { type Attachment } from "./SubcontractorPanel";
 import OnboardingInvites, { type Invite } from "./OnboardingInvites";
+import SubcontractorCards from "./SubcontractorCards";
 
 type Subcontractor = {
   id: string;
@@ -28,6 +29,12 @@ type Subcontractor = {
   insurance_policy?: string | null;
   insurance_cover?: number | null;
   insurance_expiry?: string | null;
+  trading_name?: string | null;
+  whitecard_number?: string | null;
+  workers_comp_type?: string | null;
+  workers_comp_expiry?: string | null;
+  tickets?: { type?: string }[] | null;
+  work_types?: string[] | null;
 };
 
 type ProfilePhoto = { subcontractor_id: string; storage_path: string; created_at: string };
@@ -66,11 +73,15 @@ export default function SubcontractorsTable({
   photos,
   isAdmin,
   invites = [],
+  crewBySub = {},
+  docsBySub = {},
 }: {
   initial: Subcontractor[];
   photos: ProfilePhoto[];
   isAdmin: boolean;
   invites?: Invite[];
+  crewBySub?: Record<string, { whitecard_number: string | null }[]>;
+  docsBySub?: Record<string, string[]>;
 }) {
   const supabase = createClient();
   const [subs, setSubs] = useState(initial);
@@ -80,6 +91,23 @@ export default function SubcontractorsTable({
   const [saving, setSaving] = useState(false);
   const [avatarUrls, setAvatarUrls] = useState<Record<string, string>>({});
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  // Cards (ready-to-book view) or the original table. Remembered on this device.
+  const [view, setView] = useState<"cards" | "list">("cards");
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem("bb-subs-view") === "list") setView("list");
+    } catch {
+      /* ignore */
+    }
+  }, []);
+  function pickView(v: "cards" | "list") {
+    setView(v);
+    try {
+      window.localStorage.setItem("bb-subs-view", v);
+    } catch {
+      /* ignore */
+    }
+  }
   const [attachmentsBySub, setAttachmentsBySub] = useState<Record<string, Attachment[]>>({});
 
   // One profile photo per subcontractor — photos are ordered newest first, so the
@@ -204,11 +232,28 @@ export default function SubcontractorsTable({
 
       {isAdmin && <OnboardingInvites initial={invites} onApproved={(sub) => setSubs((prev) => [sub as Subcontractor, ...prev])} />}
 
-      <button onClick={() => setShowArchived((v) => !v)} className="mt-4 text-sm text-[var(--muted)] underline">
-        {showArchived ? "View active" : "View archived"}
-      </button>
+      <div className="mt-4 flex items-center justify-between gap-3">
+        <button onClick={() => setShowArchived((v) => !v)} className="text-sm text-[var(--muted)] underline">
+          {showArchived ? "View active" : "View archived"}
+        </button>
+        <div className="flex overflow-hidden rounded-lg border border-[var(--border)] bg-white text-sm">
+          {(["cards", "list"] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={view === v}
+              onClick={() => pickView(v)}
+              className={`px-3.5 py-1.5 ${view === v ? "bg-[#1f2328] font-semibold text-white" : ""}`}
+            >
+              {v === "cards" ? "Cards" : "List"}
+            </button>
+          ))}
+        </div>
+      </div>
 
-      <div className="mt-4 overflow-x-auto rounded-xl border border-[var(--border)]">
+      {view === "cards" && <SubcontractorCards subs={visible} avatarUrls={avatarUrls} docsBySub={docsBySub} crewBySub={crewBySub} />}
+
+      <div className={`mt-4 overflow-x-auto rounded-xl border border-[var(--border)] ${view === "cards" ? "hidden" : ""}`}>
         <table className="w-full whitespace-nowrap text-sm">
           <thead className="text-left text-xs uppercase text-[var(--muted)]">
             <tr>
