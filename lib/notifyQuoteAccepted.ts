@@ -1,6 +1,7 @@
 import { brandedEmailHtml, sendEmail, siteUrl } from "@/lib/email";
 import { pushConfigured, sendPushToUser } from "@/lib/push";
 import { recordAlert } from "@/lib/alerts";
+import { staffEmailRecipients } from "@/lib/staffEmailRecipients";
 
 function esc(s: string) {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -15,15 +16,7 @@ export async function notifyQuoteAccepted(
   q: { projectId: string; quoteNumber: string; by: string; options?: string[] }
 ) {
   try {
-    const { data: staff } = await admin.from("profiles").select("id, role, full_name").in("role", ["admin", "office"]);
-    const emails = new Set<string>();
-    const ownerFallback = process.env.OWNER_NOTIFY_EMAIL;
-    if (ownerFallback) emails.add(ownerFallback.toLowerCase());
-    for (const p of (staff ?? []) as { id: string }[]) {
-      const { data: u } = await admin.auth.admin.getUserById(p.id);
-      const e = u?.user?.email;
-      if (e) emails.add(e.toLowerCase());
-    }
+    const { staff, emails } = await staffEmailRecipients(admin, "quote_accepted");
 
     const [{ data: proj }] = await Promise.all([
       admin.from("projects").select("address, suburb, customers(name)").eq("id", q.projectId).single(),

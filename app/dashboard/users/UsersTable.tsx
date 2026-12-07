@@ -4,6 +4,7 @@ import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { logAudit } from "@/lib/audit";
 import { ALL_TABS, STAFF_ONLY_TABS, defaultTabsForRole, effectiveTabs } from "@/lib/tabs";
+import { STAFF_EMAIL_TYPES, wantsEmail, type StaffEmailKey } from "@/lib/staffEmailPrefs";
 
 type Role = "admin" | "office" | "installer";
 
@@ -14,6 +15,7 @@ type User = {
   role: Role;
   subcontractor_id: string | null;
   allowed_tabs: string[] | null;
+  email_prefs: Partial<Record<StaffEmailKey, boolean>> | null;
   last_sign_in_at: string | null;
   invited_at: string | null;
   confirmed_at: string | null;
@@ -56,6 +58,9 @@ export default function UsersTable({
   const [tabsEditingUser, setTabsEditingUser] = useState<User | null>(null);
   const [tabsDraft, setTabsDraft] = useState<string[]>([]);
   const [savingTabs, setSavingTabs] = useState(false);
+  const [emailsUser, setEmailsUser] = useState<User | null>(null);
+  const [emailsDraft, setEmailsDraft] = useState<Record<StaffEmailKey, boolean>>({} as Record<StaffEmailKey, boolean>);
+  const [savingEmails, setSavingEmails] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [editForm, setEditForm] = useState({ full_name: "", email: "", password: "" });
   const [editError, setEditError] = useState<string | null>(null);
@@ -155,6 +160,43 @@ export default function UsersTable({
       details: `Tab access reset to default for role (${u.role})`,
     });
     setTabsEditingUser(null);
+  }
+
+  function openEmailsEditor(u: User) {
+    setEmailsUser(u);
+    setEmailsDraft(Object.fromEntries(STAFF_EMAIL_TYPES.map((t) => [t.key, wantsEmail(u.email_prefs, t.key)])) as Record<StaffEmailKey, boolean>);
+  }
+
+  async function saveEmails() {
+    if (!emailsUser) return;
+    const u = emailsUser;
+    const allOn = STAFF_EMAIL_TYPES.every((t) => emailsDraft[t.key]);
+    const prefs = allOn ? null : emailsDraft;
+    setSavingEmails(true);
+    const { error } = await supabase.from("profiles").update({ email_prefs: prefs }).eq("id", u.id);
+    setSavingEmails(false);
+    if (error) {
+      alert(error.message);
+      return;
+    }
+    setUsers((prev) => prev.map((x) => (x.id === u.id ? { ...x, email_prefs: prefs } : x)));
+    const off = STAFF_EMAIL_TYPES.filter((t) => !emailsDraft[t.key]).map((t) => t.label);
+    logAudit(supabase, {
+      eventType: "update",
+      entityType: "user",
+      entityId: u.id,
+      entityLabel: u.email,
+      details: off.length ? `System emails switched off: ${off.join(", ")}` : "Receives all system emails",
+    });
+    setEmailsUser(null);
+  }
+
+  function emailsSummary(u: User) {
+    if (u.role === "installer") return "—";
+    const on = STAFF_EMAIL_TYPES.filter((t) => wantsEmail(u.email_prefs, t.key)).length;
+    if (on === STAFF_EMAIL_TYPES.length) return "All";
+    if (on === 0) return "None";
+    return `${on} of ${STAFF_EMAIL_TYPES.length}`;
   }
 
   function openEditor(u: User) {
@@ -283,6 +325,7 @@ export default function UsersTable({
           role: form.role,
           subcontractor_id: form.subcontractor_id || null,
           allowed_tabs: null,
+          email_prefs: null,
           last_sign_in_at: null,
           invited_at: form.send_email ? new Date().toISOString() : null,
           confirmed_at: form.send_email ? null : new Date().toISOString(),
@@ -347,6 +390,7 @@ export default function UsersTable({
               <th className="px-3 py-2">Role</th>
               <th className="px-3 py-2">Linked subcontractor</th>
               <th className="px-3 py-2">Tabs</th>
+              <th className="px-3 py-2">Emails</th>
               <th className="px-3 py-2">Status</th>
               <th className="px-3 py-2">Last sign in</th>
               <th className="px-3 py-2"></th>
@@ -394,6 +438,15 @@ export default function UsersTable({
                     {tabsSummary(u)}
                   </button>
                 </td>
+                <td className="px-3 py-2">
+                  {u.role === "installer" ? (
+                    <span className="text-[var(--muted)]">—</span>
+                  ) : (
+                    <button onClick={() => openEmailsEditor(u)} className={`text-left hover:underline ${emailsSummary(u) === "None" ? "text-red-700" : "text-accent"}`}>
+                      {emailsSummary(u)}
+                    </button>
+                  )}
+                </td>
                 <td className="px-3 py-2 text-[var(--muted)]">
                   {u.confirmed_at ? (
                     <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-800">Active</span>
@@ -433,7 +486,7 @@ export default function UsersTable({
             ))}
             {users.length === 0 && (
               <tr>
-                <td colSpan={8} className="px-4 py-8 text-center text-[var(--muted)]">
+                <td colSpan={9} className="px-4 py-8 text-center text-[var(--muted)]">
                   No users found.
                 </td>
               </tr>
@@ -636,6 +689,62 @@ export default function UsersTable({
                   {savingTabs ? "Saving..." : "Save"}
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {emailsUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="flex max-h-[85vh] w-full max-w-md flex-col rounded-xl bg-[var(--surface)]">
+            <div className="border-b border-[var(--border)] px-6 py-4">
+              <h2 className="text-lg font-bold">Emails for {emailsUser.full_name || emailsUser.email}</h2>
+              <p className="mt-1 text-xs text-[var(--muted)]">
+                Tick the system emails sent to {emailsUser.email}. Alerts still appear in the app and on their phone either way.
+              </p>
+            </div>
+            <div className="flex-1 space-y-1 overflow-y-auto px-6 py-4">
+              {STAFF_EMAIL_TYPES.map((t) => (
+                <label key={t.key} className="flex items-start gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-[#f2f0ec]">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={!!emailsDraft[t.key]}
+                    onChange={() => setEmailsDraft((d) => ({ ...d, [t.key]: !d[t.key] }))}
+                  />
+                  <span>
+                    <span className="font-medium">{t.label}</span>
+                    <br />
+                    <span className="text-xs text-[var(--muted)]">{t.help}</span>
+                  </span>
+                </label>
+              ))}
+              <div className="flex gap-3 pt-2 text-xs">
+                <button
+                  onClick={() => setEmailsDraft(Object.fromEntries(STAFF_EMAIL_TYPES.map((t) => [t.key, true])) as Record<StaffEmailKey, boolean>)}
+                  className="text-accent underline"
+                >
+                  Select all
+                </button>
+                <button
+                  onClick={() => setEmailsDraft(Object.fromEntries(STAFF_EMAIL_TYPES.map((t) => [t.key, false])) as Record<StaffEmailKey, boolean>)}
+                  className="text-accent underline"
+                >
+                  Clear all
+                </button>
+              </div>
+            </div>
+            <div className="flex justify-end gap-3 border-t border-[var(--border)] px-6 py-4">
+              <button onClick={() => setEmailsUser(null)} className="rounded-lg px-4 py-2 text-sm">
+                Cancel
+              </button>
+              <button
+                onClick={saveEmails}
+                disabled={savingEmails}
+                className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
+              >
+                {savingEmails ? "Saving..." : "Save"}
+              </button>
             </div>
           </div>
         </div>

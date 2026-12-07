@@ -1,5 +1,7 @@
 import { brandedEmailHtml, sendEmail } from "@/lib/email";
 import { pushConfigured, sendPushToUser } from "@/lib/push";
+import { staffEmailRecipients } from "@/lib/staffEmailRecipients";
+import type { StaffEmailKey } from "@/lib/staffEmailPrefs";
 
 /**
  * Emails + app-notifies every admin and office user. Best-effort: never throws.
@@ -8,6 +10,8 @@ import { pushConfigured, sendPushToUser } from "@/lib/push";
 export async function notifyStaff(
   admin: any,
   m: {
+    /** Which email setting on the Users page controls this email. */
+    emailPref: StaffEmailKey;
     subject: string;
     heading: string;
     previewText?: string;
@@ -21,13 +25,7 @@ export async function notifyStaff(
   }
 ) {
   try {
-    const { data: staff } = await admin.from("profiles").select("id").in("role", ["admin", "office"]);
-    const emails = new Set<string>();
-    if (process.env.OWNER_NOTIFY_EMAIL) emails.add(process.env.OWNER_NOTIFY_EMAIL.toLowerCase());
-    for (const p of (staff ?? []) as { id: string }[]) {
-      const { data: u } = await admin.auth.admin.getUserById(p.id);
-      if (u?.user?.email) emails.add(u.user.email.toLowerCase());
-    }
+    const { staff, emails } = await staffEmailRecipients(admin, m.emailPref);
     await Promise.all(
       Array.from(emails).map((to) =>
         sendEmail({
