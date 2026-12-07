@@ -123,7 +123,7 @@ export async function sendEmail({
   sender,
 }: {
   /** The office user sending this: name shown on From, replies go to them, and they get a blind copy. */
-  sender?: { name: string; email: string } | null;
+  sender?: { name: string; email: string; copy?: boolean } | null;
   /** Resend tags (letters, numbers, _ and - only). Come back on webhook events so a bounce can be traced to its work order. */
   tags?: { name: string; value: string }[];
   /** Which address to send from: invoices (accounts@), quotes (quotes@) or jobs (jobs@). */
@@ -146,7 +146,7 @@ export async function sendEmail({
   // Mail goes out from the mail. subdomain, which has no mailbox, so replies go to a real address when set.
   const replyTo = sender?.email || process.env.RESEND_REPLY_TO;
   const toList = (Array.isArray(to) ? to : [to]).map((e) => e.toLowerCase());
-  const bcc = sender?.email && !toList.includes(sender.email.toLowerCase()) ? [sender.email] : null;
+  const bcc = sender?.email && sender.copy !== false && !toList.includes(sender.email.toLowerCase()) ? [sender.email] : null;
 
   try {
     const res = await fetch("https://api.resend.com/emails", {

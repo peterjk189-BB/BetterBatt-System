@@ -94,6 +94,7 @@ export async function POST(req: Request) {
     actor: user.id,
   });
   await notifyStaff(admin, {
+    emailPref: "contractor_invoice",
     subject: `Tax invoice ${inserted.invoice_number} from ${d.contractor_name} (WO${d.wo_number})`,
     heading: "A contractor tax invoice is waiting",
     previewText: `${d.contractor_name} submitted ${inserted.invoice_number} for ${money}`,

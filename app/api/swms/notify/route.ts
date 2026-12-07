@@ -70,6 +70,7 @@ export async function POST(req: Request) {
 
   if (event === "started") {
     await notifyStaff(admin, {
+      emailPref: "swms",
       subject: `${who} has arrived and started SWMS${site ? " — " + site : ""}`,
       heading: `${esc(who)} has arrived and started their SWMS`,
       previewText: `${where} at ${time}`,
@@ -87,6 +88,7 @@ export async function POST(req: Request) {
     });
   } else {
     await notifyStaff(admin, {
+      emailPref: "swms",
       subject: `SWMS completed by ${who}${site ? " — " + site : ""}`,
       heading: `${esc(who)} has completed their SWMS`,
       previewText: `${where} — cleared to start installing`,

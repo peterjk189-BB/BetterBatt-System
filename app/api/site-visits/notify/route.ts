@@ -1,3 +1,4 @@
+import { wantsEmail } from "@/lib/staffEmailPrefs";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -49,7 +50,7 @@ export async function POST(req: Request) {
       actor: user.id,
     });
     const [{ data: team }, { data: byProfile }] = await Promise.all([
-      admin.from("profiles").select("id, full_name, role").in("role", ["office", "admin"]),
+      admin.from("profiles").select("id, full_name, role, email_prefs").in("role", ["office", "admin"]),
       admin.from("profiles").select("full_name").eq("id", user.id).single(),
     ]);
     const who = byProfile?.full_name || "Someone";
@@ -58,7 +59,7 @@ export async function POST(req: Request) {
     const link = `${siteUrl()}/dashboard/site-visits/${v.id}`;
     let pushedCount = 0;
     let emailed = 0;
-    for (const m of (team ?? []) as { id: string; full_name: string | null }[]) {
+    for (const m of (team ?? []) as { id: string; full_name: string | null; email_prefs: any }[]) {
       if (m.id === user.id) continue;
       const n = await sendPushToUser(admin, m.id, {
         title: `Site visit done — SV${v.visit_number}`,
@@ -70,7 +71,8 @@ export async function POST(req: Request) {
         pushedCount += 1;
         continue;
       }
-      // No device with notifications on: fall back to an email.
+      // No device with notifications on: fall back to an email (unless they've switched it off).
+      if (!wantsEmail(m.email_prefs, "site_visit_done")) continue;
       const { data: target } = await admin.auth.admin.getUserById(m.id);
       const to = target?.user?.email;
       if (!to) continue;
