@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { invoiceNotesForWo } from "@/lib/invoiceNotesForWo";
 import PickingSlipPrintView from "./PickingSlipPrintView";
+import { loadStockMethod } from "@/lib/stockMethod";
 
 export default async function PickingSlipPrintPage({ params }: { params: { id: string } }) {
   const supabase = await createClient();
@@ -33,6 +34,7 @@ export default async function PickingSlipPrintPage({ params }: { params: { id: s
   const { data: so } = await supabase.from("work_orders").select("is_supply_order").eq("id", params.id).single();
   const project = (workOrder as any).projects;
   const invoiceNotes = await invoiceNotesForWo(supabase, params.id);
+  const sm = await loadStockMethod(supabase, params.id);
 
   return (
     <PickingSlipPrintView
@@ -48,6 +50,9 @@ export default async function PickingSlipPrintPage({ params }: { params: { id: s
         invoiceNotes,
         supplierDelivery: !!(sd as any)?.supplier_delivery,
         supplyOrder: !!(so as any)?.is_supply_order,
+        stockMethod: sm.method,
+        stockTimeSlot: sm.timeSlot,
+        contractorName: sm.contractorName,
       }}
       lines={materialLines as any}
     />

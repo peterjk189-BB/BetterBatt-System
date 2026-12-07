@@ -158,6 +158,10 @@ type StockDelivery = {
   stock_delivery_date: string | null;
   supplier_delivery?: boolean | null;
   materials_delivered_at?: string | null;
+  /** Migration 0120: delivery, contractor_pickup or customer_pickup. */
+  stock_method?: string | null;
+  stock_time_slot?: string | null;
+  contractor_name?: string | null;
   projects: {
     lot_no: string | null;
     address: string | null;
@@ -179,6 +183,11 @@ type DeliveryEvent = {
   delivered: boolean;
   /** Ticked "supplier delivery" on the picking slip: comes straight from the supplier, not our warehouse. */
   direct: boolean;
+  /** Collected from our warehouse instead of delivered (shown amber). */
+  pickup: "contractor" | "customer" | null;
+  /** Who collects it: the contractor on the work order, or the customer. */
+  collector: string;
+  timeSlot: string | null;
 };
 
 type InvoiceDelivery = {
@@ -212,6 +221,11 @@ type InvoiceDeliveryEvent = {
 };
 
 type DayEvent = WoEvent | PoEvent | VisitEvent | InspectionEvent | CrmEvent | DeliveryEvent | InvoiceDeliveryEvent;
+
+/** Stock collected from our warehouse (work order or invoice): shown amber, with its own Show toggle. */
+function isPickupEvent(e: DayEvent) {
+  return (e.kind === "delivery" && !!e.pickup) || (e.kind === "invdelivery" && e.pickup);
+}
 
 function fmtTime(t: string | null) {
   if (!t) return "";
@@ -512,8 +526,12 @@ export default function CalendarView({
     for (const d of stockDeliveries) {
       if (!d.stock_delivery_date) continue;
       const lot = d.projects?.lot_no?.trim();
+      const pk = d.supplier_delivery ? null : d.stock_method === "contractor_pickup" ? "contractor" : d.stock_method === "customer_pickup" ? "customer" : null;
       push(d.stock_delivery_date, {
         kind: "delivery",
+        pickup: pk,
+        collector: pk === "contractor" ? d.contractor_name || "Contractor (not allocated)" : d.projects?.customers?.name || "Customer",
+        timeSlot: d.supplier_delivery ? null : d.stock_time_slot ?? null,
         delivered: !!d.materials_delivered_at,
         direct: !!d.supplier_delivery,
         date: d.stock_delivery_date,
@@ -898,6 +916,7 @@ export default function CalendarView({
               ["po", "PO deliveries", "bg-blue-500"],
               ["delivery", "Job deliveries", "bg-red-500"],
               ...(invoiceDeliveries.length > 0 || hiddenKinds.includes("invdelivery") ? [["invdelivery", "Invoice deliveries", "bg-red-500"]] : []),
+              ["pickup", "Pick-ups", "bg-amber-500"],
               ["visit", "Site visits", "bg-lime-400"],
               ["inspection", "Inspections", "bg-[#1e3a8a]"],
               ...(crmTasks.length > 0 || hiddenKinds.includes("crm") ? [["crm", "My CRM tasks", "bg-purple-500"]] : []),
@@ -995,7 +1014,7 @@ export default function CalendarView({
               >
                 {days.map((d, di) => {
                   const dateStr = toDateOnly(d);
-                  const events = (eventsByDate.get(dateStr) || []).filter((e) => !hiddenKinds.includes(e.kind));
+                  const events = (eventsByDate.get(dateStr) || []).filter((e) => !hiddenKinds.includes(isPickupEvent(e) ? "pickup" : e.kind));
                   const isToday = dateStr === todayStr;
                   return (
                     <div
@@ -1118,6 +1137,25 @@ export default function CalendarView({
                               </Link>
                             );
                           }
+                          if (ev.kind === "delivery" && ev.pickup) {
+                            return (
+                              <Link
+                                key={`delivery-${ev.id}`}
+                                href={`/dashboard/work-orders/${ev.workOrderId}/picking-slip`}
+                                title={`${ev.delivered ? "PICKED UP — " : ""}${ev.pickup === "contractor" ? "Contractor pick-up" : "Customer pick-up"} from our warehouse${ev.timeSlot ? ` (${ev.timeSlot})` : ""} — ${ev.collector} — WO${ev.woNumber} — ${ev.customerName} (${ev.address})`}
+                                className="block rounded bg-amber-500 px-1.5 py-1 text-[11px] leading-tight text-black hover:bg-amber-600"
+                              >
+                                {ev.delivered && <DeliveredTick label="Picked up" />}
+                                <div className="truncate font-bold">
+                                  📦 Pick-up{ev.timeSlot ? ` ${ev.timeSlot}` : ""} · {ev.woNumber}
+                                </div>
+                                <div className="truncate font-semibold">{ev.collector}</div>
+                                <div className="truncate text-amber-950/80">
+                                  {ev.customerName} — {ev.address}
+                                </div>
+                              </Link>
+                            );
+                          }
                           if (ev.kind === "delivery") {
                             return (
                               <Link
@@ -1143,7 +1181,7 @@ export default function CalendarView({
                                 title={`${ev.delivered ? (ev.pickup ? "PICKED UP — " : "DELIVERED — ") : ""}${ev.pickup ? "Customer pick-up" : ev.direct ? `Direct from supplier${ev.directSuppliers ? ` (${ev.directSuppliers})` : ""}` : "Delivery from our warehouse"} — INV-${ev.invoiceNumber} — ${ev.customerName} (${ev.address})`}
                                 className={`block rounded px-1.5 py-1 text-[11px] leading-tight text-white ${
                                   ev.pickup
-                                    ? "border-[1.5px] border-dashed border-red-300 bg-red-600 hover:bg-red-700"
+                                    ? "bg-amber-500 !text-black hover:bg-amber-600"
                                     : ev.direct
                                       ? "bg-teal-600 hover:bg-teal-700"
                                       : "bg-red-600 hover:bg-red-700"
@@ -1151,12 +1189,12 @@ export default function CalendarView({
                               >
                                 {ev.delivered && <DeliveredTick label={ev.pickup ? "Picked up" : "Delivered"} />}
                                 <div className="truncate font-bold">
-                                  {ev.pickup ? "Pick-up" : ev.direct ? "🏭 Direct" : "🚚 Warehouse"} · INV-{ev.invoiceNumber}
+                                  {ev.pickup ? "📦 Pick-up" : ev.direct ? "🏭 Direct" : "🚚 Warehouse"} · INV-{ev.invoiceNumber}
                                 </div>
                                 {!ev.pickup && ev.directSuppliers && (
                                   <div className="truncate font-semibold">{ev.direct ? "From" : "Part direct from"} {ev.directSuppliers}</div>
                                 )}
-                                <div className={`truncate ${!ev.pickup && ev.direct ? "text-teal-50" : "text-red-100"}`}>
+                                <div className={`truncate ${ev.pickup ? "text-amber-950/80" : ev.direct ? "text-teal-50" : "text-red-100"}`}>
                                   {ev.customerName}
                                   {ev.pickup ? "" : ` — ${ev.address}`}
                                 </div>

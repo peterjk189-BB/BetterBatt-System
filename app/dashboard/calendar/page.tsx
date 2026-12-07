@@ -208,6 +208,14 @@ export default async function CalendarPage() {
   const poDelivered = new Map(((poDel.data ?? []) as any[]).map((r) => [r.id as string, r.delivered_at as string | null]));
   const woDelivered = new Map(((woDel.data ?? []) as any[]).map((r) => [r.id as string, r.materials_delivered_at as string | null]));
   const invDelivered = new Map(((invDel.data ?? []) as any[]).map((r) => [r.id as string, r.delivered_at as string | null]));
+  // Delivery / pick-up choice on work order picking slips (migration 0120); empty until it is run.
+  const woMethodRes: any = await supabase.from("work_orders").select("id, stock_method, stock_time_slot, subcontractors(name)").not("stock_delivery_date", "is", null);
+  const woMethod = new Map(
+    ((woMethodRes.error ? [] : woMethodRes.data ?? []) as any[]).map((r) => {
+      const sub = Array.isArray(r.subcontractors) ? r.subcontractors[0] : r.subcontractors;
+      return [r.id as string, { stock_method: r.stock_method as string, stock_time_slot: (r.stock_time_slot as string | null) ?? null, contractor_name: (sub?.name as string) || null }];
+    })
+  );
 
   const [{ data: woLinesAll }, { data: pos }, { data: visits }, { data: inspections }, { data: stockDeliveries }, invoiceDeliveries] = await Promise.all([
     supabase.from("work_order_lines").select(WO_LINE_SELECT).not("task_date", "is", null).order("task_date"),
@@ -260,7 +268,7 @@ export default async function CalendarPage() {
       visits={(visits ?? []) as any}
       inspections={(inspections ?? []) as any}
       crmTasks={crmTasks as any}
-      stockDeliveries={((stockDeliveries ?? []) as any[]).map((d) => ({ ...d, materials_delivered_at: woDelivered.get(d.id) ?? null })) as any}
+      stockDeliveries={((stockDeliveries ?? []) as any[]).map((d) => ({ ...d, materials_delivered_at: woDelivered.get(d.id) ?? null, ...(woMethod.get(d.id) ?? {}) })) as any}
       invoiceDeliveries={((invoiceDeliveries ?? []) as any[]).map((d) => ({ ...d, delivered_at: invDelivered.get(d.id) ?? null })) as any}
       bookingErrors={bookingErrors}
       timeAway={timeAway as any}
