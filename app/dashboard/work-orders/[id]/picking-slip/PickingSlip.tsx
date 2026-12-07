@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { logAudit } from "@/lib/audit";
 import { fmtPacks, fmtSplit, lineStatus, packsNeeded, STATUS_LABELS, STATUS_STYLES } from "@/lib/picking";
+import { isPickup, STOCK_METHOD_LABELS, WAREHOUSE_ADDRESS, type StockMethod } from "@/lib/stockMethod";
 
 type Part = {
   id: string;
@@ -55,7 +56,7 @@ export default function PickingSlip({
   reservedByPart,
   onDraft = {},
 }: {
-  workOrder: { id: string; wo_number: string; address: string | null; customerName: string | null; contactName?: string | null; contactPhone?: string | null; quoteNumber: string | null; deliveryDate?: string | null; invoiceNotes?: { number: string; notes: string }[]; supplierDelivery?: boolean; materialsDeliveredAt?: string | null; supplyQuoteId?: string | null };
+  workOrder: { id: string; wo_number: string; address: string | null; customerName: string | null; contactName?: string | null; contactPhone?: string | null; quoteNumber: string | null; deliveryDate?: string | null; invoiceNotes?: { number: string; notes: string }[]; supplierDelivery?: boolean; materialsDeliveredAt?: string | null; supplyQuoteId?: string | null; stockMethod?: StockMethod; stockTimeSlot?: string | null; stockMethodAvailable?: boolean; contractorName?: string | null };
   lines: Line[];
   reservedByPart: Record<string, number>;
   /** Shortfalls already on a draft purchase order for this job, by part. */
@@ -78,6 +79,32 @@ export default function PickingSlip({
   const [supplierMode, setSupplierMode] = useState(!!workOrder.supplierDelivery);
   const [deliveredAt, setDeliveredAt] = useState<string | null>(workOrder.materialsDeliveredAt ?? null);
   const [savingDelivered, setSavingDelivered] = useState(false);
+  const [stockMethod, setStockMethod] = useState<StockMethod>(workOrder.stockMethod ?? "delivery");
+  const [timeSlot, setTimeSlot] = useState(workOrder.stockTimeSlot ?? "");
+  const pickup = !supplierMode && isPickup(stockMethod);
+
+  // Delivery / contractor pick-up / customer pick-up (migration 0120). Pick-ups show amber on the Calendar.
+  async function saveStockMethod(next: StockMethod, slot: string = timeSlot) {
+    setError(null);
+    const { error: err } = await supabase
+      .from("work_orders")
+      .update({ stock_method: next, stock_time_slot: slot || null })
+      .eq("id", workOrder.id);
+    if (err) {
+      setError(err.message?.includes("stock_method") || err.message?.includes("stock_time_slot") ? "Couldn't save — run migration 0120 in Supabase first." : err.message);
+      return;
+    }
+    const changed = next !== stockMethod;
+    setStockMethod(next);
+    setTimeSlot(slot);
+    logAudit(supabase, {
+      eventType: "update",
+      entityType: "work order",
+      entityId: workOrder.id,
+      entityLabel: `WO${workOrder.wo_number}`,
+      details: changed ? `Stock: ${STOCK_METHOD_LABELS[next]}` : slot ? `Stock time ${slot}` : "Stock time cleared",
+    });
+  }
 
   // Tick once the stock has been delivered to site. The Calendar chip keeps its colour and shows "✓ Delivered".
   async function setDelivered(done: boolean) {
@@ -91,12 +118,13 @@ export default function PickingSlip({
       return;
     }
     setDeliveredAt(when);
+    const what = pickup ? "picked up" : "delivered";
     logAudit(supabase, {
       eventType: "update",
       entityType: "work order",
       entityId: workOrder.id,
       entityLabel: `WO${workOrder.wo_number}`,
-      details: done ? "Stock marked delivered" : "Delivered tick removed",
+      details: done ? `Stock marked ${what}` : `${pickup ? "Picked up" : "Delivered"} tick removed`,
     });
   }
   // The same product can be on the work order more than once (e.g. external and internal walls). Orders and
@@ -137,6 +165,8 @@ export default function PickingSlip({
   async function setSupplierDelivery(on: boolean) {
     setError(null);
     const { error: err } = await supabase.from("work_orders").update({ supplier_delivery: on }).eq("id", workOrder.id);
+    // Supplier delivery always goes to site, so a pick-up choice is switched back to Delivery.
+    if (!err && on && isPickup(stockMethod)) await saveStockMethod("delivery");
     if (err) {
       setError(err.message?.includes("supplier_delivery") ? "Couldn't save — run migration 0071 in Supabase first." : err.message);
       return;
@@ -188,7 +218,7 @@ export default function PickingSlip({
       entityType: "work order",
       entityId: workOrder.id,
       entityLabel: `WO${workOrder.wo_number}`,
-      details: value ? `Stock delivery date ${value}` : "Stock delivery date cleared",
+      details: value ? `Stock ${pickup ? "pick-up" : "delivery"} date ${value}` : `Stock ${pickup ? "pick-up" : "delivery"} date cleared`,
     });
   }
 
@@ -457,16 +487,66 @@ export default function PickingSlip({
         </div>
       )}
 
+      {!supplierMode && (
+        <div className="mt-4 flex flex-wrap items-center gap-3 text-sm font-medium">
+          How the stock goes out
+          <div className="inline-flex overflow-hidden rounded-lg border border-[var(--border)] font-normal">
+            {(["delivery", "contractor_pickup", "customer_pickup"] as StockMethod[]).map((m) => (
+              <button
+                key={m}
+                type="button"
+                disabled={workOrder.stockMethodAvailable === false}
+                onClick={() => m !== stockMethod && saveStockMethod(m)}
+                className={`px-4 py-1.5 ${stockMethod === m ? (isPickup(m) ? "bg-amber-500 font-semibold text-white" : "bg-accent font-semibold text-white") : "hover:bg-black/5"} disabled:opacity-60`}
+              >
+                {STOCK_METHOD_LABELS[m]}
+              </button>
+            ))}
+          </div>
+          {workOrder.stockMethodAvailable === false && (
+            <span className="text-xs font-normal text-[var(--muted)]">Run migration 0120 in Supabase to turn on pick-ups.</span>
+          )}
+        </div>
+      )}
+      {pickup && (
+        <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+          <b>{stockMethod === "contractor_pickup" ? "Contractor pick-up" : "Customer pick-up"}</b> — collected from our warehouse at {WAREHOUSE_ADDRESS}
+          {stockMethod === "contractor_pickup" && (
+            <>
+              {" "}by <b>{workOrder.contractorName || "the contractor (none allocated yet)"}</b>
+            </>
+          )}
+          {stockMethod === "customer_pickup" && workOrder.customerName && (
+            <>
+              {" "}by <b>{workOrder.customerName}</b>
+            </>
+          )}
+          . Shows amber on the Calendar.
+        </div>
+      )}
+
       <label className="mt-4 flex flex-wrap items-center gap-3 text-sm font-medium">
-        Delivery date
+        {pickup ? "Pick-up date" : "Delivery date"}
         <input
           type="date"
           value={deliveryDate}
           onChange={(e) => saveDeliveryDate(e.target.value)}
           className="rounded-lg border border-[var(--border)] px-3 py-1.5 font-normal"
         />
+        {!supplierMode && workOrder.stockMethodAvailable !== false && (
+          <select
+            value={timeSlot}
+            onChange={(e) => saveStockMethod(stockMethod, e.target.value)}
+            className="rounded-lg border border-[var(--border)] px-3 py-1.5 font-normal"
+            aria-label="Time of day"
+          >
+            <option value="">Any time</option>
+            <option value="AM">AM</option>
+            <option value="PM">PM</option>
+          </select>
+        )}
         <span className="text-xs font-normal text-[var(--muted)]">
-          {dateStatus === "saving" ? "Saving..." : dateStatus === "saved" ? "Saved — shows on the printed picking slip" : "Shows on the printed picking slip"}
+          {dateStatus === "saving" ? "Saving..." : dateStatus === "saved" ? "Saved — shows on the printed picking slip and the Calendar" : "Shows on the printed picking slip and the Calendar"}
         </span>
       </label>
 
@@ -477,11 +557,11 @@ export default function PickingSlip({
         </label>
         <label className="flex items-center gap-2 text-sm font-semibold">
           <input type="checkbox" checked={!!deliveredAt} disabled={savingDelivered} onChange={(e) => setDelivered(e.target.checked)} />
-          Delivered
+          {pickup ? "Picked up" : "Delivered"}
         </label>
         {deliveredAt && (
           <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-semibold text-green-800">
-            ✓ Delivered {new Date(deliveredAt).toLocaleDateString("en-AU")}
+            ✓ {pickup ? "Picked up" : "Delivered"} {new Date(deliveredAt).toLocaleDateString("en-AU")}
           </span>
         )}
         {supplierMode && (

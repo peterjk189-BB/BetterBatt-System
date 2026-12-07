@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { fmtSplit, packsNeeded } from "@/lib/picking";
 import { plural } from "@/lib/units";
+import { isPickup, WAREHOUSE_ADDRESS, type StockMethod } from "@/lib/stockMethod";
 
 type Line = {
   id: string;
@@ -28,10 +29,16 @@ type WorkOrder = {
   supplierDelivery?: boolean;
   /** Supply only picking slip (opened from the quote). */
   supplyOrder?: boolean;
+  stockMethod?: StockMethod;
+  stockTimeSlot?: string | null;
+  contractorName?: string | null;
 };
 
 export default function PickingSlipPrintView({ workOrder, lines }: { workOrder: WorkOrder; lines: Line[] }) {
   const sup = !!workOrder.supplierDelivery;
+  const pickup = !sup && isPickup(workOrder.stockMethod);
+  const contractorPickup = pickup && workOrder.stockMethod === "contractor_pickup";
+  const collector = contractorPickup ? workOrder.contractorName || "Contractor" : workOrder.customerName || "Customer";
   const today = new Date().toLocaleDateString("en-AU", { day: "2-digit", month: "short", year: "numeric" });
 
   return (
@@ -76,6 +83,14 @@ export default function PickingSlipPrintView({ workOrder, lines }: { workOrder: 
               <div>
                 <div className="text-3xl font-bold">Better Batt Insulation</div>
                 <div className="text-lg font-semibold tracking-wide text-gray-300">Picking Slip</div>
+                {pickup && (
+                  <div className="mt-1 inline-block rounded bg-amber-400 px-3 py-0.5 text-xl font-extrabold tracking-widest text-black">
+                    {contractorPickup ? "CONTRACTOR PICK-UP" : "CUSTOMER PICK-UP"}
+                  </div>
+                )}
+                {!pickup && !sup && (
+                  <div className="mt-1 inline-block rounded bg-white px-3 py-0.5 text-xl font-extrabold tracking-widest text-black">DELIVERY</div>
+                )}
               </div>
             </div>
             <div className="text-right">
@@ -87,19 +102,21 @@ export default function PickingSlipPrintView({ workOrder, lines }: { workOrder: 
 
         <div className="mt-4 grid grid-cols-2 gap-3 text-base">
           <div className="rounded-lg bg-gray-50 px-3 py-2">
-            <div className="text-xs uppercase tracking-wide text-gray-500">Job</div>
+            <div className="text-xs uppercase tracking-wide text-gray-500">{pickup ? "Job (for reference)" : "Job"}</div>
             <div className="mt-0.5 font-semibold">
               {workOrder.quoteNumber ? `${workOrder.quoteNumber} — ` : ""}
               {workOrder.customerName || "—"}
             </div>
             <div className="text-gray-600">{workOrder.address || "—"}</div>
+            {!pickup && (
             <div className="mt-1 text-gray-800">
               <span className="text-gray-500">Contact name:</span> <b>{workOrder.contactName || "—"}</b>
               <span className="ml-4 text-gray-500">Contact phone:</span> <b>{workOrder.contactPhone || "—"}</b>
             </div>
+            )}
           </div>
           <div className="rounded-lg bg-gray-50 px-3 py-2">
-            <div className="text-xs uppercase tracking-wide text-gray-500">{sup ? "Supplier delivery date" : "Delivery date"}</div>
+            <div className="text-xs uppercase tracking-wide text-gray-500">{sup ? "Supplier delivery date" : pickup ? "Pick-up date" : "Delivery date"}</div>
             <div className="mt-0.5 text-lg font-bold">
               {workOrder.deliveryDate
                 ? new Date(`${workOrder.deliveryDate}T00:00:00`).toLocaleDateString("en-AU", {
@@ -109,7 +126,14 @@ export default function PickingSlipPrintView({ workOrder, lines }: { workOrder: 
                     year: "numeric",
                   })
                 : "Not set"}
+              {!sup && workOrder.stockTimeSlot ? ` · ${workOrder.stockTimeSlot}` : ""}
             </div>
+            {pickup && (
+              <div className="mt-1 text-gray-800">
+                <span className="text-gray-500">Collected by:</span> <b>{collector}</b>
+                <div className="text-gray-600">From our warehouse — {WAREHOUSE_ADDRESS}</div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -204,6 +228,19 @@ export default function PickingSlipPrintView({ workOrder, lines }: { workOrder: 
           </tbody>
         </table>
 
+        {pickup && (
+          <div className="mt-6 rounded-lg border-2 border-gray-800 px-3 py-3 text-sm">
+            <div className="text-xs font-bold uppercase tracking-wide text-gray-500">Collection — sign when the stock is taken</div>
+            <div className="mt-3 grid grid-cols-3 gap-6">
+              <div>Name: ____________________________</div>
+              <div>Signature: ________________________</div>
+              <div>Date / time: ______________________</div>
+            </div>
+            <div className="mt-2 text-xs text-gray-600">
+              I have checked the stock above and received it in full. Once signed for, the goods are the {contractorPickup ? "contractor's" : "customer's"} responsibility.
+            </div>
+          </div>
+        )}
         <div className="mt-6 flex justify-between border-t border-gray-100 pt-3 text-xs text-gray-400">
           <span>Better Batt Insulation · printed {today}</span>
           <span>Picked by: _______________________</span>

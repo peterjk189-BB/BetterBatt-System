@@ -5,6 +5,7 @@ import { packsNeeded } from "@/lib/picking";
 import { invoiceNotesForWo } from "@/lib/invoiceNotesForWo";
 import PickingSlip from "./PickingSlip";
 import ManualReturn from "./ManualReturn";
+import { loadStockMethod } from "@/lib/stockMethod";
 
 export default async function PickingSlipPage({ params }: { params: { id: string } }) {
   const supabase = await createClient();
@@ -108,6 +109,8 @@ export default async function PickingSlipPage({ params }: { params: { id: string
   // "Materials delivered" comes from migration 0073 (set when a site-delivery PO is ticked delivered).
   const { data: md } = await supabase.from("work_orders").select("materials_delivered_at").eq("id", params.id).single();
   const project = (workOrder as any).projects;
+  // Delivery / pick-up choice (migration 0120).
+  const sm = await loadStockMethod(supabase, params.id);
   const invoiceNotes = await invoiceNotesForWo(supabase, params.id);
   // Supply only picking slip (migration 0111): opened from the quote, so link back there instead of to a work order.
   const { data: so } = await supabase.from("work_orders").select("is_supply_order, project_id").eq("id", params.id).single();
@@ -134,6 +137,10 @@ export default async function PickingSlipPage({ params }: { params: { id: string
         supplierDelivery,
         materialsDeliveredAt: (md as any)?.materials_delivered_at ?? null,
         supplyQuoteId,
+        stockMethod: sm.method,
+        stockTimeSlot: sm.timeSlot,
+        stockMethodAvailable: sm.available,
+        contractorName: sm.contractorName,
       }}
       lines={materialLines as any}
       reservedByPart={reservedByPart}
