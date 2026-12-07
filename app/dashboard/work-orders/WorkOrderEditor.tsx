@@ -328,6 +328,27 @@ export default function WorkOrderEditor({
     });
   }
 
+  // Task line order: the office can drag a line by its handle or nudge it with the arrows.
+  // Saving writes each line's position to sort_order, which every other view (contractor's phone,
+  // picking slip, contractor invoice) already sorts by.
+  function moveLine(from: number, to: number) {
+    setLineItems((prev) => {
+      if (from === to || from < 0 || to < 0 || from >= prev.length || to >= prev.length) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      return next;
+    });
+  }
+  const [dragArmed, setDragArmed] = useState<number | null>(null);
+  const [dragFrom, setDragFrom] = useState<number | null>(null);
+  const [dragOver, setDragOver] = useState<number | null>(null);
+  function endDrag() {
+    setDragArmed(null);
+    setDragFrom(null);
+    setDragOver(null);
+  }
+
   const selectedContractor = form.contractor_id ? subById[form.contractor_id] : undefined;
 
   const distinctLineContractorIds = Array.from(
@@ -1239,7 +1260,7 @@ export default function WorkOrderEditor({
             <h2 className="text-lg font-bold">Task lines</h2>
             <p className="text-xs text-[var(--muted)]">
               Dates follow the Booking date; change a line's date if it is on a different day. Need more than one contractor on the same product? Use "Duplicate" on that line, split the m²
-              between the copies, and set each one's Contractor.
+              between the copies, and set each one's Contractor. Drag a line by its ⠿ handle, or use ▲ ▼, to change the order.
             </p>
           </div>
           <button onClick={addLine} className="text-sm text-accent hover:underline">
@@ -1254,8 +1275,10 @@ export default function WorkOrderEditor({
           const lab = "mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-[var(--muted)] lg:hidden";
           return (
             <div className="mt-3 rounded-xl border border-[var(--border)]">
+              <div className="hidden gap-2 rounded-t-xl bg-[#f2f0ec] px-3 py-2 lg:flex">
+              <span className="w-6 shrink-0" />
               <div
-                className={`hidden gap-2 rounded-t-xl bg-[#f2f0ec] px-3 py-2 text-center text-[11px] font-semibold uppercase text-[var(--muted)] lg:grid ${COLS}`}
+                className={`grid min-w-0 flex-1 gap-2 text-center text-[11px] font-semibold uppercase text-[var(--muted)] ${COLS}`}
               >
                 <span className="text-center">Product</span>
                 <span className="text-center">Contractor</span>
@@ -1267,9 +1290,71 @@ export default function WorkOrderEditor({
                 <span className="text-center">Paid</span>
                 <span />
               </div>
+              </div>
               {lineItems.map((l, idx) => {
+                const arrowBtn =
+                  "flex h-5 w-6 items-center justify-center rounded text-[11px] leading-none text-[var(--muted)] hover:bg-[#f2f0ec] hover:text-[var(--fg,inherit)] disabled:opacity-25 disabled:hover:bg-transparent";
+                const dropLine =
+                  dragFrom !== null && dragOver === idx && dragFrom !== idx
+                    ? dragFrom < idx
+                      ? "shadow-[inset_0_-3px_0_0_var(--accent,#2563eb)]"
+                      : "shadow-[inset_0_3px_0_0_var(--accent,#2563eb)]"
+                    : "";
                 return (
-                  <div key={idx} className="border-t border-[var(--border)] px-3 py-2 first:border-t-0 lg:first:border-t">
+                  <div
+                    key={l.uid ?? idx}
+                    draggable={dragArmed === idx}
+                    onDragStart={(e) => {
+                      setDragFrom(idx);
+                      e.dataTransfer.effectAllowed = "move";
+                      e.dataTransfer.setData("text/plain", String(idx));
+                    }}
+                    onDragOver={(e) => {
+                      if (dragFrom === null) return;
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = "move";
+                      if (dragOver !== idx) setDragOver(idx);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      if (dragFrom !== null) moveLine(dragFrom, idx);
+                      endDrag();
+                    }}
+                    onDragEnd={endDrag}
+                    className={`flex gap-2 border-t border-[var(--border)] px-3 py-2 first:border-t-0 lg:first:border-t ${dragFrom === idx ? "opacity-40" : ""} ${dropLine}`}
+                  >
+                    <div className="flex w-6 shrink-0 flex-col items-center justify-start gap-0.5 pt-1 lg:justify-center lg:pt-0">
+                      <button
+                        type="button"
+                        className={arrowBtn}
+                        onClick={() => moveLine(idx, idx - 1)}
+                        disabled={idx === 0}
+                        title="Move this line up"
+                        aria-label="Move line up"
+                      >
+                        ▲
+                      </button>
+                      <span
+                        className="hidden h-5 w-6 cursor-grab select-none items-center justify-center text-base leading-none text-[var(--muted)] active:cursor-grabbing lg:flex"
+                        onMouseDown={() => setDragArmed(idx)}
+                        onMouseUp={() => setDragArmed(null)}
+                        title="Drag to move this line"
+                        aria-hidden
+                      >
+                        ⠿
+                      </span>
+                      <button
+                        type="button"
+                        className={arrowBtn}
+                        onClick={() => moveLine(idx, idx + 1)}
+                        disabled={idx === lineItems.length - 1}
+                        title="Move this line down"
+                        aria-label="Move line down"
+                      >
+                        ▼
+                      </button>
+                    </div>
+                    <div className="min-w-0 flex-1">
                     <div className={`grid grid-cols-2 items-end gap-2 sm:grid-cols-4 lg:items-center ${COLS}`}>
                       <div className="col-span-2 sm:col-span-4 lg:col-span-1">
                         <span className={lab}>Product</span>
@@ -1403,6 +1488,7 @@ export default function WorkOrderEditor({
                       onChange={(e) => updateLine(idx, { note: e.target.value })}
                       placeholder="Note: site instructions, access, etc."
                     />
+                    </div>
                   </div>
                 );
               })}
