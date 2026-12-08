@@ -344,7 +344,7 @@ export default function QuoteEditor({
     internal_notes: project?.internal_notes || "",
     // Saved markup includes the travel allowance (so every quote view/total picks it up); take it back out for editing.
     quote_markup:
-      Math.round(((project?.quote_markup ?? 0) - (project?.travel_allowance ?? []).reduce((a, t) => a + (Number(t.amount) || 0), 0) - (Number(project?.non_compliance_fee?.amount) || 0)) * 100) / 100,
+      Math.round(((project?.quote_markup ?? 0) - (project?.travel_allowance ?? []).reduce((a, t) => a + (Number(t.amount) || 0), 0) - (Number(project?.non_compliance_fee?.amount) || 0)) * 10000) / 10000,
     show_qty_on_quote: project?.show_qty_on_quote ?? false,
     show_prices_on_quote: project?.show_prices_on_quote ?? false,
     price_tier: project ? project.price_tier || "" : prefill?.price_tier || "retail", // new supply-only quotes price from Retail by default
@@ -646,15 +646,22 @@ export default function QuoteEditor({
     if (!(target > 0)) return;
     // Rounds the Total payable: the main quote plus any ACCEPTED options (the few cents land in the main adjustment).
     const base = subtotal + acceptedOptSub - adjustmentAmount;
+    // Check against the exact figure every quote view shows, (subtotal + adjustment) x 1.1, with no early rounding:
+    // the line charges can carry fractions of a cent, so a check on a rounded subtotal could pass and still show 1c out.
+    const want = Math.round(target * 100);
+    const lands = (a: number) => Math.round((base + a) * 1.1 * 100) === want;
     const ideal = Math.round((target / 1.1 - base) * 100);
-    let adj = ideal / 100;
-    for (const k of [0, 1, -1, 2, -2, 3, -3]) {
-      const c = (ideal + k) / 100;
-      if (Math.round(Math.round((base + c) * 100) / 100 * 1.1 * 100) === Math.round(target * 100)) {
-        adj = c;
+    let adj: number | null = null;
+    // A whole-cent adjustment first, nearest to the ideal, so the box shows a tidy figure.
+    for (const k of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5]) {
+      if (lands((ideal + k) / 100)) {
+        adj = (ideal + k) / 100;
         break;
       }
     }
+    // GST at 10% steps the total by 1.1 cents, so about 1 total in 11 can't be reached with whole cents.
+    // Then use fractions of a cent (needs migration 0122; before it is run the database keeps 2 decimals).
+    if (adj === null) adj = Math.round((target / 1.1 - base) * 10000) / 10000;
     setAdjustMode("amount");
     setMarkupText(adj ? String(adj) : "");
     setForm({ ...form, quote_markup: adj });
@@ -703,7 +710,8 @@ export default function QuoteEditor({
       ...(form.contractor_notes.trim() || project?.contractor_notes !== undefined ? { contractor_notes: form.contractor_notes.trim() || null } : {}),
       // Internal notes need migration 0082; only sent when used (or already present) so saving still works before it is run.
       ...(form.internal_notes.trim() || project?.internal_notes !== undefined ? { internal_notes: form.internal_notes.trim() || null } : {}),
-      quote_markup: Math.round((adjustmentAmount + travelTotal + ncTotal) * 100) / 100,
+      // 4 decimals so a rounded total stays exact (migration 0122); a 2-decimal column just rounds it.
+      quote_markup: Math.round((adjustmentAmount + travelTotal + ncTotal) * 10000) / 10000,
       show_qty_on_quote: form.show_qty_on_quote,
       // Needs migration 0099; only sent when ticked (or already present) so saving works before it is run.
       ...(form.show_prices_on_quote || project?.show_prices_on_quote !== undefined ? { show_prices_on_quote: form.show_prices_on_quote } : {}),
