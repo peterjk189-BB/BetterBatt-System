@@ -11,7 +11,7 @@ export const runtime = "nodejs";
 const STRIP = [
   "id", "quote_number", "share_token", "created_at", "updated_at", "emailed_at", "emailed_to", "accepted_at", "accepted_name",
   "accepted_ip", "first_viewed_at", "last_viewed_at", "view_count", "revision_of", "revision_letter", "outcome", "option_accepted",
-  "archived", "lost_reason", "lost_note", "site_group", "copied_from", "lot_no", "address",
+  "archived", "lost_reason", "lost_note", "site_group", "copied_from", "lot_no", "address", "customer_po",
 ];
 
 const MAX_UNITS = 40;

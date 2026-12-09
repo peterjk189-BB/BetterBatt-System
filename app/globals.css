@@ -551,3 +551,13 @@ html[data-theme="dark"] .cal-visit .bg-\[\#1e4fbf\],html[data-theme="dark"] .cal
     padding: 0 !important;
   }
 }
+
+/* Quote page: bold "Total payable" box (light and dark), and the site supervisor card's border in dark mode. */
+.bb-total-box{background:#201f1c;color:#ffffff}
+.bb-total-box .bb-total-label{color:#fdb930}
+.bb-total-box .bb-total-sub{color:#c9c6bf}
+.bb-total-box .bb-total-row{border-color:#4a4843}
+@media screen{
+html[data-theme="dark"] .bb-total-box{background:#1c1c1c;box-shadow:inset 0 0 0 1px #4a4a4a}
+html[data-theme="dark"] .border-blue-200{border-color:#3d5480}
+}
