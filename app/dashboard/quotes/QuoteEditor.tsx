@@ -173,6 +173,7 @@ export default function QuoteEditor({
   customers,
   parts,
   isAdmin,
+  canUnlock = false,
   prefill = null,
   crmEnabled = false,
   workOrders = [],
@@ -184,6 +185,8 @@ export default function QuoteEditor({
   customers: Customer[];
   parts: Part[];
   isAdmin: boolean;
+  /** May use "Unlock for a small fix" on a locked quote: admins, plus office users ticked on the Users page. */
+  canUnlock?: boolean;
   prefill?: QuotePrefill | null;
   crmEnabled?: boolean;
   workOrders?: QuoteWorkOrder[];
@@ -1384,9 +1387,9 @@ export default function QuoteEditor({
           {project!.outcome === "Superseded"
             ? "This version has been replaced by a newer one, so it is read-only. Open the latest version from the Versions bar above."
             : "This quote has already gone to the customer, so it is locked to keep what they saw. To change products or prices, press Revise quote: that makes a new version with its own link."}
-          {isAdmin && project!.outcome !== "Superseded" && (
+          {(isAdmin || canUnlock) && project!.outcome !== "Superseded" && (
             <button onClick={() => setUnlocked(true)} className="ml-3 underline">
-              Unlock for a small fix (admin)
+              Unlock for a small fix
             </button>
           )}
           {project!.outcome !== "Superseded" && !project!.accepted_at && (
