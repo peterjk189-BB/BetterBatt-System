@@ -11,6 +11,7 @@ import JobsSwmsReport, { type JobRow, type JobSwms, type JobInspection, type Job
 import { fuelLevyAmount } from "@/lib/poFuel";
 import { useMemo, useState } from "react";
 import { type Project, type ProjectLine, type Preset, toDateOnly, presetRange, inRange, fmtCurrency, fmtNumber, DateFilter, useDateRange, computeProjectValueEx } from "./reportShared";
+import PaymentsReport from "./PaymentsReport";
 import CustomerActivityReport, { type ReportCustomer } from "./CustomerActivityReport";
 
 // ---------------------------------------------------------------------------
@@ -502,7 +503,7 @@ function QuotesReport({ projects, projectLines }: { projects: Project[]; project
 // Top-level tabs
 // ---------------------------------------------------------------------------
 
-type Tab = "inventory" | "quotes" | "customers" | "suppliers" | "jobs" | "pnl" | "sales" | "weekly" | "certs" | "lowstock" | "contractmargin" | "schedule";
+type Tab = "inventory" | "quotes" | "customers" | "suppliers" | "jobs" | "pnl" | "sales" | "weekly" | "certs" | "lowstock" | "contractmargin" | "schedule" | "payments";
 
 export default function ReportsView({
   parts,
@@ -569,6 +570,7 @@ export default function ReportsView({
         {tabBtn("suppliers", "Supplier spend")}
         {tabBtn("sales", "Product sales")}
         {tabBtn("weekly", "Daily / weekly / monthly")}
+        {tabBtn("payments", "Payments by method")}
         {tabBtn("pnl", "Profit & loss")}
         {tabBtn("jobs", "Jobs & SWMS")}
         {tabBtn("schedule", "Contractor schedule")}
@@ -585,6 +587,7 @@ export default function ReportsView({
       {tab === "suppliers" && <SupplierReport poLines={poLines} poFuel={poFuel} />}
       {tab === "sales" && <ProductSalesReport />}
       {tab === "weekly" && <WeeklyReport workOrders={jobWorkOrders} inspections={jobInspections} projects={projects as any} projectLines={projectLines as any} />}
+      {tab === "payments" && <PaymentsReport />}
       {tab === "pnl" && <ProfitLossReport {...pl} />}
       {tab === "certs" && <CertificatesReport inspections={certInspections} invoices={pl.invoices} payments={pl.payments} sentColumn={certSentColumn} />}
       {tab === "lowstock" && <LowStockReport />}
