@@ -89,6 +89,19 @@ export default async function WorkOrderPage({ params }: { params: { id: string }
       const { data: w } = await createAdminClient().from("work_orders").select("projects(id, address, suburb)").eq("id", params.id).maybeSingle();
       proj = (w as any)?.projects ?? null;
     }
+    // Site supervisor (migration 0124): its own query so the page still loads before the migration is run.
+    let supervisor: { name: string; phone: string; email: string } | null = null;
+    {
+      const { data: sv, error: svErr } = await supabase
+        .from("work_orders")
+        .select("site_supervisor_name, site_supervisor_phone, site_supervisor_email")
+        .eq("id", params.id)
+        .maybeSingle();
+      if (!svErr && sv) {
+        const r = sv as any;
+        supervisor = { name: r.site_supervisor_name || "", phone: r.site_supervisor_phone || "", email: r.site_supervisor_email || "" };
+      }
+    }
     // Files the office ticked "Contractor" on the quote (needs migration 0088; just empty before it is run).
     let shared: { id: string; name: string; path: string; pdf: boolean; url: string }[] = [];
     if (proj?.id) {
@@ -117,6 +130,7 @@ export default async function WorkOrderPage({ params }: { params: { id: string }
         progress={{ swms: (cSwms ?? []) as any, inspections: (cIns ?? []) as any }}
         invoicing={invoicing}
         sharedFiles={shared}
+        supervisor={supervisor}
       />
     );
   }

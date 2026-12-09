@@ -21,6 +21,7 @@ import { activeRateDate, activeRates, hasContractRate, supplyInstallCharge, type
 import { todayAU } from "@/lib/dates";
 import MapsLink from "../MapsLink";
 import { DuplicateUnitsButton, SiteUnitsPanel, type SiteUnit } from "./QuoteSiteUnits";
+import { hasSupervisor, sameSupervisor, supervisorFrom, supervisorPatch, syncSupervisorToWorkOrders } from "@/lib/siteSupervisor";
 
 type Customer = {
   id: string;
@@ -53,6 +54,10 @@ type Project = {
   contact_name: string | null;
   contact_phone: string | null;
   contact_email: string | null;
+  /** Builder's site supervisor (migration 0124): copied to the work order, never shown to the customer. */
+  site_supervisor_name?: string | null;
+  site_supervisor_phone?: string | null;
+  site_supervisor_email?: string | null;
   job_type: string;
   category: string | null;
   outcome: "Open" | "Accepted" | "Complete" | "Lost" | "Cancelled" | "Superseded";
@@ -116,6 +121,9 @@ export type QuotePrefill = {
   contact_name: string;
   contact_phone: string;
   contact_email: string;
+  site_supervisor_name?: string;
+  site_supervisor_phone?: string;
+  site_supervisor_email?: string;
   address: string;
   suburb: string;
   lines: Line[];
@@ -240,6 +248,8 @@ export default function QuoteEditor({
   const isNew = !project;
   const [tab, setTab] = useState<"details" | "crm" | "visit">("details");
   const [unlocked, setUnlocked] = useState(false);
+  /** Site supervisor as last saved, so a change can be carried to this quote's work orders. */
+  const savedSupervisor = useRef(supervisorFrom(project));
   const [manualOpen, setManualOpen] = useState(false);
   const [manualName, setManualName] = useState("");
   const [manualHow, setManualHow] = useState("Phone");
@@ -333,6 +343,9 @@ export default function QuoteEditor({
     contact_name: project?.contact_name || prefill?.contact_name || "",
     contact_phone: project?.contact_phone || prefill?.contact_phone || "",
     contact_email: project?.contact_email || prefill?.contact_email || "",
+    site_supervisor_name: project?.site_supervisor_name || prefill?.site_supervisor_name || "",
+    site_supervisor_phone: project?.site_supervisor_phone || prefill?.site_supervisor_phone || "",
+    site_supervisor_email: project?.site_supervisor_email || prefill?.site_supervisor_email || "",
     job_type: project?.job_type || prefill?.job_type || "SUPPLY & INSTALL",
     category: project?.category || prefill?.category || "",
     outcome: project?.outcome || "Open",
@@ -697,6 +710,8 @@ export default function QuoteEditor({
       contact_name: form.contact_name || null,
       contact_phone: form.contact_phone || null,
       contact_email: form.contact_email || null,
+      // Site supervisor needs migration 0124; only sent when used (or already present) so saving still works before it is run.
+      ...(hasSupervisor(form) || project?.site_supervisor_name !== undefined ? supervisorPatch(form) : {}),
       job_type: form.job_type,
       category: form.category || null,
       outcome: form.outcome,
@@ -743,7 +758,11 @@ export default function QuoteEditor({
     if (isNew) {
       const { data, error: insertErr } = await supabase.from("projects").insert(payload).select().single();
       if (insertErr || !data) {
-        setError(insertErr?.message || "Failed to create quote.");
+        setError(
+          insertErr && /site_supervisor/.test(insertErr.message)
+            ? "Not saved: the site supervisor needs database update 0124 run first."
+            : insertErr?.message || "Failed to create quote."
+        );
         setSaving(false);
         savingRef.current = false;
         setSavedSnap("");
@@ -779,11 +798,15 @@ export default function QuoteEditor({
     } else {
       const { error: updateErr } = await supabase.from("projects").update(payload).eq("id", projectId);
       if (updateErr) {
-        setError(updateErr.message);
+        setError(/site_supervisor/.test(updateErr.message) ? "Not saved: the site supervisor needs database update 0124 run first." : updateErr.message);
         setSaving(false);
         savingRef.current = false;
         setSavedSnap("");
         return;
+      }
+      if (!sameSupervisor(savedSupervisor.current, form)) {
+        await syncSupervisorToWorkOrders(supabase, projectId!, savedSupervisor.current, form);
+        savedSupervisor.current = supervisorFrom(supervisorPatch(form));
       }
       // Clear existing lines, then re-insert the current set (simplest way to keep this in sync).
       await supabase.from("project_lines").delete().eq("project_id", projectId);
@@ -881,6 +904,98 @@ export default function QuoteEditor({
   useEffect(() => {
     if (locked && outcomeMsg === "Saved") setSavedSnap(snapshot);
   }, [locked, outcomeMsg, snapshot]);
+
+  // Site supervisor: usually only known once the job is won, so it can be changed on a locked quote too (saved
+  // straight away, like the outcome). It is not on the customer's quote; it goes onto the work order.
+  const [supMsg, setSupMsg] = useState("");
+  async function saveSupervisor(next: { site_supervisor_name: string; site_supervisor_phone: string; site_supervisor_email: string }) {
+    if (!project) return;
+    if (sameSupervisor(savedSupervisor.current, next)) return;
+    setSupMsg("Saving...");
+    const { error } = await supabase.from("projects").update(supervisorPatch(next)).eq("id", project.id);
+    if (error) {
+      setSupMsg(/site_supervisor/.test(error.message) ? "Not saved: the site supervisor needs database update 0124 run first." : error.message);
+      return;
+    }
+    await syncSupervisorToWorkOrders(supabase, project.id, savedSupervisor.current, next);
+    savedSupervisor.current = supervisorFrom(supervisorPatch(next));
+    setSupMsg("Saved");
+  }
+  useEffect(() => {
+    if (locked && supMsg === "Saved") setSavedSnap(snapshot);
+  }, [locked, supMsg, snapshot]);
+
+  const supervisorFields = (direct: boolean) => {
+    const cur = { site_supervisor_name: form.site_supervisor_name, site_supervisor_phone: form.site_supervisor_phone, site_supervisor_email: form.site_supervisor_email };
+    const blurSave = (field: keyof typeof cur) => (e: React.FocusEvent<HTMLInputElement>) => {
+      if (direct) saveSupervisor({ ...cur, [field]: e.target.value });
+    };
+    return (
+      <>
+        <div className="flex flex-wrap items-baseline justify-between gap-2 sm:col-span-3">
+          <p className="text-xs font-medium uppercase text-[var(--muted)]">
+            Site supervisor{" "}
+            <span className="font-normal normal-case">(who the contractor deals with on site — copied to the work order, not shown on the customer&apos;s quote)</span>
+          </p>
+          {supMsg && (
+            <span className={`text-sm ${supMsg === "Saved" ? "text-[var(--bb-good)]" : supMsg === "Saving..." ? "text-[var(--muted)]" : "text-[var(--bb-bad)]"}`}>{supMsg}</span>
+          )}
+        </div>
+        {savedContacts.length > 0 && (
+          <label className="flex flex-col gap-1 text-sm sm:col-span-3">
+            Pick a saved contact
+            <select
+              className="rounded-lg border border-[var(--border)] px-3 py-2"
+              value=""
+              onChange={(e) => {
+                const c = savedContacts[Number(e.target.value)];
+                if (!c) return;
+                const next = { site_supervisor_name: c.name, site_supervisor_phone: c.phone, site_supervisor_email: c.email };
+                setForm((f) => ({ ...f, ...next }));
+                if (direct) saveSupervisor(next);
+              }}
+            >
+              <option value="">Choose from this customer&apos;s contacts…</option>
+              {savedContacts.map((c, i) => (
+                <option key={i} value={i}>
+                  {[c.name || "(no name)", c.phone, c.email].filter(Boolean).join(" · ")}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label className="flex flex-col gap-1 text-sm">
+          Supervisor name
+          <input
+            className="rounded-lg border border-[var(--border)] px-3 py-2"
+            value={form.site_supervisor_name}
+            onChange={(e) => setForm({ ...form, site_supervisor_name: e.target.value })}
+            onBlur={blurSave("site_supervisor_name")}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="flex items-center justify-between gap-2">Supervisor phone <CallLink phone={form.site_supervisor_phone} /></span>
+          <input
+            type="tel"
+            className="rounded-lg border border-[var(--border)] px-3 py-2"
+            value={form.site_supervisor_phone}
+            onChange={(e) => setForm({ ...form, site_supervisor_phone: e.target.value })}
+            onBlur={blurSave("site_supervisor_phone")}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          Supervisor email
+          <input
+            type="email"
+            className="rounded-lg border border-[var(--border)] px-3 py-2"
+            value={form.site_supervisor_email}
+            onChange={(e) => setForm({ ...form, site_supervisor_email: e.target.value })}
+            onBlur={blurSave("site_supervisor_email")}
+          />
+        </label>
+      </>
+    );
+  };
 
   const outcomeFields = (direct: boolean) => {
     const set = (patch: Partial<{ outcome: string; lost_reason: string; lost_note: string }>) => {
@@ -1421,6 +1536,9 @@ export default function QuoteEditor({
           {outcomeMsg && <span className={`pb-2 text-sm ${outcomeMsg === "Saved" ? "text-[var(--bb-good)]" : outcomeMsg === "Saving..." ? "text-[var(--muted)]" : "text-[var(--bb-bad)]"}`}>{outcomeMsg}</span>}
         </div>
       )}
+      {locked && (
+        <div className="mt-4 grid gap-4 rounded-xl border border-[var(--border)] p-4 sm:grid-cols-3">{supervisorFields(true)}</div>
+      )}
       <fieldset disabled={locked} className="m-0 min-w-0 border-0 p-0">
       {error && (
         <div className="mt-4 rounded-lg border border-red-300 bg-red-50 px-4 py-2 text-sm text-red-900">
@@ -1568,7 +1686,7 @@ export default function QuoteEditor({
         </label>
 
         <p className="text-xs font-medium uppercase text-[var(--muted)] sm:col-span-3">
-          Contact for this quote (not the customer's standing contact)
+          Quote contact — the estimator or director who sees and approves the quote (not the customer's standing contact)
         </p>
         {savedContacts.length > 0 && (
           <label className="flex flex-col gap-1 text-sm sm:col-span-3">
@@ -1614,6 +1732,8 @@ export default function QuoteEditor({
             onChange={(e) => setForm({ ...form, contact_email: e.target.value })}
           />
         </label>
+
+        {!locked && supervisorFields(false)}
 
         <div className="flex items-center gap-2 text-sm sm:col-span-3">
           <input

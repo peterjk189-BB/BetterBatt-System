@@ -37,6 +37,9 @@ type WorkOrder = {
     customers: { name: string } | null;
   } | null;
   subcontractors: { name: string; phone: string | null; email: string | null } | null;
+  site_supervisor_name?: string | null;
+  site_supervisor_phone?: string | null;
+  site_supervisor_email?: string | null;
 };
 
 function fmtCurrency(n: number) {
@@ -181,6 +184,12 @@ export default function WorkOrderPrintView({ workOrder, lines }: { workOrder: Wo
               {workOrder.projects ? `${quoteLabel(workOrder.projects)} — ${workOrder.projects.customers?.name || "—"}` : "—"}
             </div>
             <div className="text-gray-600">{siteLine}</div>
+            {(workOrder.site_supervisor_name || workOrder.site_supervisor_phone || workOrder.site_supervisor_email) && (
+              <div className="mt-1 break-words text-gray-600">
+                <span className="text-[10px] uppercase tracking-wide text-gray-500">Site supervisor: </span>
+                {[workOrder.site_supervisor_name, workOrder.site_supervisor_phone, workOrder.site_supervisor_email].filter(Boolean).join(" · ")}
+              </div>
+            )}
           </div>
           <div className="rounded-lg bg-gray-50 px-3 py-2">
             <div className="text-[10px] uppercase tracking-wide text-gray-500">Contractor</div>

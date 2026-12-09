@@ -74,6 +74,9 @@ export default async function NewQuotePage({ searchParams }: { searchParams: { s
         contact_name: v.customer_name || "",
         contact_phone: v.phone || "",
         contact_email: v.email || "",
+        // The site visit's "Site supervisor" carries over as the quote's site supervisor.
+        site_supervisor_name: c.supervisor_name || "",
+        site_supervisor_phone: c.supervisor_phone || "",
         address: v.address || "",
         suburb: v.suburb || "",
         lines: wanted.map((w, i) => ({
