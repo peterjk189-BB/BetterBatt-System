@@ -16,6 +16,7 @@ type User = {
   subcontractor_id: string | null;
   allowed_tabs: string[] | null;
   email_prefs: Partial<Record<StaffEmailKey, boolean>> | null;
+  can_unlock_quotes: boolean;
   last_sign_in_at: string | null;
   invited_at: string | null;
   confirmed_at: string | null;
@@ -83,6 +84,24 @@ export default function UsersTable({
       entityId: u.id,
       entityLabel: u.email,
       details: `Role changed to ${role}`,
+    });
+  }
+
+  async function updateCanUnlock(u: User, on: boolean) {
+    setSavingId(u.id);
+    const { error } = await supabase.from("profiles").update({ can_unlock_quotes: on }).eq("id", u.id);
+    setSavingId(null);
+    if (error) {
+      alert(error.message);
+      return;
+    }
+    setUsers((prev) => prev.map((x) => (x.id === u.id ? { ...x, can_unlock_quotes: on } : x)));
+    logAudit(supabase, {
+      eventType: "update",
+      entityType: "user",
+      entityId: u.id,
+      entityLabel: u.email,
+      details: on ? "Allowed to unlock sent quotes for a small fix" : "No longer allowed to unlock sent quotes",
     });
   }
 
@@ -326,6 +345,7 @@ export default function UsersTable({
           subcontractor_id: form.subcontractor_id || null,
           allowed_tabs: null,
           email_prefs: null,
+          can_unlock_quotes: false,
           last_sign_in_at: null,
           invited_at: form.send_email ? new Date().toISOString() : null,
           confirmed_at: form.send_email ? null : new Date().toISOString(),
@@ -391,6 +411,7 @@ export default function UsersTable({
               <th className="px-3 py-2">Linked subcontractor</th>
               <th className="px-3 py-2">Tabs</th>
               <th className="px-3 py-2">Emails</th>
+              <th className="px-3 py-2" title="Can use 'Unlock for a small fix' on a quote that has gone to the customer">Unlock quotes</th>
               <th className="px-3 py-2">Status</th>
               <th className="px-3 py-2">Last sign in</th>
               <th className="px-3 py-2"></th>
@@ -445,6 +466,21 @@ export default function UsersTable({
                     <button onClick={() => openEmailsEditor(u)} className={`text-left hover:underline ${emailsSummary(u) === "None" ? "text-red-700" : "text-accent"}`}>
                       {emailsSummary(u)}
                     </button>
+                  )}
+                </td>
+                <td className="px-3 py-2">
+                  {u.role === "admin" ? (
+                    <span className="text-[var(--muted)]">Always</span>
+                  ) : u.role === "office" ? (
+                    <input
+                      type="checkbox"
+                      checked={u.can_unlock_quotes}
+                      disabled={savingId === u.id}
+                      onChange={(e) => updateCanUnlock(u, e.target.checked)}
+                      aria-label={`Allow ${u.full_name || u.email} to unlock sent quotes`}
+                    />
+                  ) : (
+                    <span className="text-[var(--muted)]">—</span>
                   )}
                 </td>
                 <td className="px-3 py-2 text-[var(--muted)]">

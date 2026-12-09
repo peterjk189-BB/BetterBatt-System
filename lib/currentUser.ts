@@ -49,3 +49,22 @@ export async function getEffectiveSubcontractorId(): Promise<string | null> {
   const { data: target } = await supabase.from("profiles").select("subcontractor_id").eq("id", previewing.id).single();
   return target?.subcontractor_id ?? null;
 }
+
+/**
+ * Whether the user (or the user being previewed) may use "Unlock for a small fix" on a locked
+ * quote: always for admin, and for office users with profiles.can_unlock_quotes ticked (migration 0123).
+ */
+export async function getEffectiveCanUnlockQuotes(): Promise<boolean> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return false;
+  const { data: profile } = await supabase.from("profiles").select("*").eq("id", user.id).single();
+  const { previewing } = await resolveTabsForRequest(profile?.role ?? null, profile?.allowed_tabs ?? null, user.id);
+  if (!previewing) return profile?.role === "admin" || (profile?.role === "office" && !!(profile as any)?.can_unlock_quotes);
+  if (previewing.role === "admin") return true;
+  if (previewing.role !== "office" || previewing.id.startsWith(SAMPLE_PREFIX) || previewing.id.startsWith(SUB_PREFIX)) return false;
+  const { data: target } = await supabase.from("profiles").select("*").eq("id", previewing.id).single();
+  return !!(target as any)?.can_unlock_quotes;
+}

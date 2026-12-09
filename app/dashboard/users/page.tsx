@@ -19,7 +19,7 @@ export default async function UsersPage() {
   const admin = createAdminClient();
   const [{ data: authUsers }, { data: profiles }, { data: subs }] = await Promise.all([
     admin.auth.admin.listUsers({ perPage: 200 }),
-    supabase.from("profiles").select("id, full_name, role, subcontractor_id, allowed_tabs, email_prefs"),
+    supabase.from("profiles").select("*"),
     supabase.from("subcontractors").select("id, name").eq("archived", false).order("name"),
   ]);
 
@@ -35,6 +35,7 @@ export default async function UsersPage() {
         subcontractor_id: profile?.subcontractor_id || null,
         allowed_tabs: profile?.allowed_tabs ?? null,
         email_prefs: (profile as any)?.email_prefs ?? null,
+        can_unlock_quotes: !!(profile as any)?.can_unlock_quotes,
         last_sign_in_at: u.last_sign_in_at || null,
         invited_at: u.invited_at || null,
         confirmed_at: u.email_confirmed_at || null,

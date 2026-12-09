@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getEffectiveRole } from "@/lib/currentUser";
+import { getEffectiveRole, getEffectiveCanUnlockQuotes } from "@/lib/currentUser";
 import QuoteEditor from "../QuoteEditor";
 import { quoteTotals } from "@/lib/quoteTotals";
 import { quoteLabel } from "@/lib/quoteLabel";
@@ -29,6 +29,7 @@ export default async function QuotePage({ params }: { params: { id: string } }) 
   ]);
 
   if (!project) notFound();
+  const canUnlock = await getEffectiveCanUnlockQuotes();
 
   // Lines can point at a product that has since been archived in Inventory (e.g. replaced by a newer
   // version). Load those too, so the line still shows its product instead of a blank picker.
@@ -87,6 +88,7 @@ export default async function QuotePage({ params }: { params: { id: string } }) 
       workOrders={((workOrders ?? []) as any[]).filter((w) => !supplyIds.has(w.id)) as any}
       siteVisits={((siteVisitsRes as any)?.data ?? []) as any}
       isAdmin={role === "admin"}
+      canUnlock={canUnlock}
       crmEnabled={role === "admin" || role === "office"}
     />
   );
