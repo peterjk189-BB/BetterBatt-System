@@ -2,7 +2,7 @@
 import { quoteLabel } from "@/lib/quoteLabel";
 
 import SearchSelect from "../../SearchSelect";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -15,6 +15,8 @@ type QuoteItem = {
   job_type?: string;
   contact_name?: string | null;
   contact_phone?: string | null;
+  /** The quote's Customer PO (migration 0125), copied onto the invoice. */
+  customer_po?: string | null;
   itemLines?: { part_id: string; description: string; qty: number; unit_price: number }[];
   quote_number: number;
   lot_no: string | null;
@@ -82,7 +84,16 @@ export default function NewInvoice({ quotes, customers: customersProp, initialPr
   const [invoiceDate, setInvoiceDate] = useState(today());
   const [dueDate, setDueDate] = useState("");
   const [dueTouched, setDueTouched] = useState(false);
-  const [po, setPo] = useState("");
+  const [po, setPo] = useState(() => quotes.find((x) => x.id === initialProjectId)?.customer_po || "");
+  // Picking another quote brings in its Customer PO, unless a PO has been typed in by hand.
+  const autoPo = useRef(po);
+  useEffect(() => {
+    const next = quotes.find((x) => x.id === projectId)?.customer_po || "";
+    const prevAuto = autoPo.current;
+    setPo((cur) => (cur.trim() === "" || cur === prevAuto ? next : cur));
+    autoPo.current = next;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId]);
   const [notes, setNotes] = useState("");
   const [descEdited, setDescEdited] = useState<string | null>(null);
   const [siteEdited, setSiteEdited] = useState<string | null>(null);

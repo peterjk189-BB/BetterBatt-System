@@ -20,6 +20,13 @@ export default async function InvoicePage({ params }: { params: { id: string } }
     supabase.from("suppliers").select("id, name").order("name"),
   ]);
   if (!invoice) notFound();
+  // The quote's Customer PO (migration 0125), offered when this invoice's PO is blank. Its own query so the page
+  // still loads before the migration is run.
+  let quotePo: string | null = null;
+  if ((invoice as any).project_id) {
+    const { data: qp, error: qpErr } = await supabase.from("projects").select("customer_po").eq("id", (invoice as any).project_id).maybeSingle();
+    if (!qpErr) quotePo = ((qp as any)?.customer_po as string | null) || null;
+  }
   // Unit names need migration 0076; until it is run, fall back to the plain columns.
   let parts: any[] | null = partsRes.data;
   if (partsRes.error) {
@@ -54,6 +61,7 @@ export default async function InvoicePage({ params }: { params: { id: string } }
       parts={(parts ?? []) as any}
       suppliers={(suppliers ?? []) as any}
       initialPoNumbers={poNumbers}
+      quotePo={quotePo}
     />
   );
 }

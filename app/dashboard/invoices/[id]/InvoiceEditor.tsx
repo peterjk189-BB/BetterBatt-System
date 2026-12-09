@@ -32,7 +32,10 @@ export default function InvoiceEditor({
   initialPoNumbers = {},
   original = null,
   credits = [],
+  quotePo = null,
 }: {
+  /** The quote's Customer PO, offered when this invoice's Customer PO is blank. */
+  quotePo?: string | null;
   invoice: Full;
   payments: Payment[];
   initialLines: InvoiceLine[];
@@ -616,7 +619,15 @@ export default function InvoiceEditor({
         <div className="grid gap-4 sm:grid-cols-3">
           <label className="block text-sm">Invoice date<input type="date" className={input} value={inv.invoice_date} onChange={(e) => setInv({ ...inv, invoice_date: e.target.value })} /></label>
           <label className="block text-sm">Due date<input type="date" className={input} value={inv.due_date ?? ""} onChange={(e) => setInv({ ...inv, due_date: e.target.value || null })} /></label>
-          <label className="block text-sm">Customer PO<input className={input} value={inv.customer_po ?? ""} onChange={(e) => setInv({ ...inv, customer_po: e.target.value })} /></label>
+          <label className="block text-sm">
+            Customer PO
+            <input className={input} value={inv.customer_po ?? ""} onChange={(e) => setInv({ ...inv, customer_po: e.target.value })} />
+            {quotePo && !(inv.customer_po ?? "").trim() && (
+              <button type="button" onClick={() => setInv({ ...inv, customer_po: quotePo })} className="mt-1 text-xs font-semibold text-accent hover:underline">
+                Use the quote&apos;s PO: {quotePo}
+              </button>
+            )}
+          </label>
         </div>
       </div>
         {hasFulfilCols ? (
