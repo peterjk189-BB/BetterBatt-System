@@ -71,8 +71,18 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: {
       terms: p.customers?.payment_terms ?? null,
       quote_ex: Math.round(t.ex * 100) / 100,
       invoiced_ex: Math.round(invoicedEx * 100) / 100,
+      customer_po: null as string | null,
     };
   });
+  // The quote's Customer PO (migration 0125) fills in the invoice's Customer PO. Its own query, so this page
+  // still loads before the migration is run.
+  if (items.length) {
+    const { data: pos, error: poErr } = await supabase.from("projects").select("id, customer_po").in("id", items.map((i) => i.id));
+    if (!poErr) {
+      const byId = new Map(((pos ?? []) as any[]).map((r) => [r.id, (r.customer_po as string | null) || null]));
+      for (const i of items) i.customer_po = byId.get(i.id) ?? null;
+    }
+  }
 
   // Started from the pack calculator: ?packs=<partId>:<packs>,...&tier=retail. Becomes an item sale with those products filled in.
   let calcItems: { part_id: string; description: string; qty: number; unit_price: number }[] = [];
