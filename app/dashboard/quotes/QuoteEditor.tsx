@@ -58,6 +58,8 @@ type Project = {
   site_supervisor_name?: string | null;
   site_supervisor_phone?: string | null;
   site_supervisor_email?: string | null;
+  /** The builder's purchase order number for this job (migration 0125). Office only for now. */
+  customer_po?: string | null;
   job_type: string;
   category: string | null;
   outcome: "Open" | "Accepted" | "Complete" | "Lost" | "Cancelled" | "Superseded";
@@ -351,6 +353,7 @@ export default function QuoteEditor({
     outcome: project?.outcome || "Open",
     lost_reason: project?.lost_reason || "",
     lost_note: project?.lost_note || "",
+    customer_po: project?.customer_po || "",
     lot_no: project?.lot_no || "",
     address: project?.address || prefill?.address || "",
     suburb: project?.suburb || prefill?.suburb || "",
@@ -712,6 +715,8 @@ export default function QuoteEditor({
       contact_email: form.contact_email || null,
       // Site supervisor needs migration 0124; only sent when used (or already present) so saving still works before it is run.
       ...(hasSupervisor(form) || project?.site_supervisor_name !== undefined ? supervisorPatch(form) : {}),
+      // Customer PO needs migration 0125; only sent when used (or already present) so saving still works before it is run.
+      ...(form.customer_po.trim() || project?.customer_po !== undefined ? { customer_po: form.customer_po.trim() || null } : {}),
       job_type: form.job_type,
       category: form.category || null,
       outcome: form.outcome,
@@ -761,7 +766,9 @@ export default function QuoteEditor({
         setError(
           insertErr && /site_supervisor/.test(insertErr.message)
             ? "Not saved: the site supervisor needs database update 0124 run first."
-            : insertErr?.message || "Failed to create quote."
+            : insertErr && /customer_po/.test(insertErr.message)
+              ? "Not saved: the Customer PO needs database update 0125 run first."
+              : insertErr?.message || "Failed to create quote."
         );
         setSaving(false);
         savingRef.current = false;
@@ -798,12 +805,19 @@ export default function QuoteEditor({
     } else {
       const { error: updateErr } = await supabase.from("projects").update(payload).eq("id", projectId);
       if (updateErr) {
-        setError(/site_supervisor/.test(updateErr.message) ? "Not saved: the site supervisor needs database update 0124 run first." : updateErr.message);
+        setError(
+          /site_supervisor/.test(updateErr.message)
+            ? "Not saved: the site supervisor needs database update 0124 run first."
+            : /customer_po/.test(updateErr.message)
+              ? "Not saved: the Customer PO needs database update 0125 run first."
+              : updateErr.message
+        );
         setSaving(false);
         savingRef.current = false;
         setSavedSnap("");
         return;
       }
+      savedPo.current = form.customer_po.trim();
       if (!sameSupervisor(savedSupervisor.current, form)) {
         await syncSupervisorToWorkOrders(supabase, projectId!, savedSupervisor.current, form);
         savedSupervisor.current = supervisorFrom(supervisorPatch(form));
@@ -931,11 +945,11 @@ export default function QuoteEditor({
       if (direct) saveSupervisor({ ...cur, [field]: e.target.value });
     };
     return (
-      <>
+      <div className="grid gap-4 rounded-xl border border-blue-200 bg-blue-50 p-4 sm:col-span-3 sm:grid-cols-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2 sm:col-span-3">
-          <p className="text-xs font-medium uppercase text-[var(--muted)]">
-            Site supervisor{" "}
-            <span className="font-normal normal-case">(who the contractor deals with on site — copied to the work order, not shown on the customer&apos;s quote)</span>
+          <p className="text-sm">
+            <span className="font-bold">Site supervisor</span>{" "}
+            <span className="text-xs text-[var(--muted)]">· who the contractor deals with on site · copied to the work order · not on the customer&apos;s quote</span>
           </p>
           {supMsg && (
             <span className={`text-sm ${supMsg === "Saved" ? "text-[var(--bb-good)]" : supMsg === "Saving..." ? "text-[var(--muted)]" : "text-[var(--bb-bad)]"}`}>{supMsg}</span>
@@ -967,7 +981,7 @@ export default function QuoteEditor({
         <label className="flex flex-col gap-1 text-sm">
           Supervisor name
           <input
-            className="rounded-lg border border-[var(--border)] px-3 py-2"
+            className="rounded-lg border border-[var(--border)] bg-white px-3 py-2"
             value={form.site_supervisor_name}
             onChange={(e) => setForm({ ...form, site_supervisor_name: e.target.value })}
             onBlur={blurSave("site_supervisor_name")}
@@ -977,7 +991,7 @@ export default function QuoteEditor({
           <span className="flex items-center justify-between gap-2">Supervisor phone <CallLink phone={form.site_supervisor_phone} /></span>
           <input
             type="tel"
-            className="rounded-lg border border-[var(--border)] px-3 py-2"
+            className="rounded-lg border border-[var(--border)] bg-white px-3 py-2"
             value={form.site_supervisor_phone}
             onChange={(e) => setForm({ ...form, site_supervisor_phone: e.target.value })}
             onBlur={blurSave("site_supervisor_phone")}
@@ -987,15 +1001,44 @@ export default function QuoteEditor({
           Supervisor email
           <input
             type="email"
-            className="rounded-lg border border-[var(--border)] px-3 py-2"
+            className="rounded-lg border border-[var(--border)] bg-white px-3 py-2"
             value={form.site_supervisor_email}
             onChange={(e) => setForm({ ...form, site_supervisor_email: e.target.value })}
             onBlur={blurSave("site_supervisor_email")}
           />
         </label>
-      </>
+      </div>
     );
   };
+
+  // Customer PO (the builder's order number): saved straight away on a locked quote, as POs often arrive after acceptance.
+  const savedPo = useRef((project?.customer_po || "").trim());
+  async function saveCustomerPo(value: string) {
+    if (!project) return;
+    const v = value.trim();
+    if (v === savedPo.current) return;
+    setOutcomeMsg("Saving...");
+    const { error } = await supabase.from("projects").update({ customer_po: v || null }).eq("id", project.id);
+    if (error) {
+      setOutcomeMsg(/customer_po/.test(error.message) ? "Not saved: the Customer PO needs database update 0125 run first." : error.message);
+      return;
+    }
+    savedPo.current = v;
+    setOutcomeMsg("Saved");
+  }
+  const customerPoField = (direct: boolean) => (
+    <label className="flex flex-col gap-1 text-sm font-semibold text-amber-900">
+      Customer PO #
+      <input
+        className="rounded-lg border-2 border-amber-300 bg-amber-50 px-3 py-2 font-semibold"
+        style={{ color: "var(--text)" }}
+        placeholder="Builder's order number"
+        value={form.customer_po}
+        onChange={(e) => setForm({ ...form, customer_po: e.target.value })}
+        onBlur={(e) => direct && saveCustomerPo(e.target.value)}
+      />
+    </label>
+  );
 
   const outcomeFields = (direct: boolean) => {
     const set = (patch: Partial<{ outcome: string; lost_reason: string; lost_note: string }>) => {
@@ -1532,12 +1575,13 @@ export default function QuoteEditor({
       <div className={tab !== "details" ? "hidden" : ""}>
       {locked && project!.outcome !== "Superseded" && (
         <div className="mt-4 flex flex-wrap items-end gap-4 rounded-xl border border-[var(--border)] p-4">
+          {customerPoField(true)}
           {outcomeFields(true)}
           {outcomeMsg && <span className={`pb-2 text-sm ${outcomeMsg === "Saved" ? "text-[var(--bb-good)]" : outcomeMsg === "Saving..." ? "text-[var(--muted)]" : "text-[var(--bb-bad)]"}`}>{outcomeMsg}</span>}
         </div>
       )}
       {locked && (
-        <div className="mt-4 grid gap-4 rounded-xl border border-[var(--border)] p-4 sm:grid-cols-3">{supervisorFields(true)}</div>
+        <div className="mt-4 grid sm:grid-cols-3">{supervisorFields(true)}</div>
       )}
       <fieldset disabled={locked} className="m-0 min-w-0 border-0 p-0">
       {error && (
@@ -1588,6 +1632,7 @@ export default function QuoteEditor({
             onChange={(id) => setCustomer(id)}
           />
         </label>
+        {!locked && customerPoField(false)}
         <label className="flex flex-col gap-1 text-sm">
           Category
           <select
@@ -2174,21 +2219,25 @@ export default function QuoteEditor({
         </div>
 
         {optionKeys.length === 0 ? (
-          <div className="lg:text-right">
-            <div className="text-xs uppercase text-[var(--muted)]">Total payable (inc GST)</div>
-            <div className="text-2xl font-bold text-accent">{fmtCurrency(total)}</div>
+          <div className="bb-total-box flex flex-col justify-center gap-1 rounded-xl px-6 py-5">
+            <div className="bb-total-label text-xs font-semibold uppercase tracking-wider">Total payable (inc GST)</div>
+            <div className="text-4xl font-bold tabular-nums">{fmtCurrency(total)}</div>
+            <div className="bb-total-sub text-sm">
+              {installedM2.toLocaleString("en-AU", { maximumFractionDigits: 1 })} m² installed
+              {form.customer_po.trim() ? ` · PO ${form.customer_po.trim()}` : ""}
+            </div>
           </div>
         ) : (
-          <div className="flex w-full flex-col lg:ml-auto">
-            <div className="text-xs uppercase text-[var(--muted)]">Total payable (inc GST)</div>
-            <div className="mt-1 flex justify-between gap-3 border-b border-dashed border-[var(--border)] py-1.5 text-sm tabular-nums">
+          <div className="bb-total-box flex w-full flex-col rounded-xl px-6 py-5 lg:ml-auto">
+            <div className="bb-total-label text-xs font-semibold uppercase tracking-wider">Total payable (inc GST)</div>
+            <div className="bb-total-row mt-1 flex justify-between gap-3 border-b border-dashed py-1.5 text-sm tabular-nums">
               <span>Main quote</span>
               <span>{fmtCurrency(total)}</span>
             </div>
             {optionKeys.map((k) => {
               const on = optAccepted.includes(k);
               return (
-                <div key={k} className={`flex justify-between gap-3 border-b border-dashed border-[var(--border)] py-1.5 text-sm tabular-nums ${on ? "" : "text-[var(--muted)]"}`}>
+                <div key={k} className={`bb-total-row flex justify-between gap-3 border-b border-dashed py-1.5 text-sm tabular-nums ${on ? "" : "bb-total-sub"}`}>
                   <span>
                     {optionTitle(optTitles, k)}{" "}
                     <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${on ? "bg-green-400 text-black" : "bg-orange-400 text-black"}`}>
@@ -2199,11 +2248,12 @@ export default function QuoteEditor({
                 </div>
               );
             })}
-            <div className="mt-1 flex justify-between gap-3 border-t-2 border-accent pt-2 text-lg font-extrabold tabular-nums text-accent">
-              <span>Total payable</span>
-              <span>{fmtCurrency(grandTotal)}</span>
+            <div className="mt-2 flex items-baseline justify-between gap-3 tabular-nums">
+              <span className="text-sm font-semibold">Total payable</span>
+              <span className="text-4xl font-bold">{fmtCurrency(grandTotal)}</span>
             </div>
-            {acceptedOptKeys.length === 0 && <div className="mt-1 text-xs text-[var(--muted)]">No option accepted yet, so this is the main quote only.</div>}
+            {acceptedOptKeys.length === 0 && <div className="bb-total-sub mt-1 text-xs">No option accepted yet, so this is the main quote only.</div>}
+            {form.customer_po.trim() && <div className="bb-total-sub mt-1 text-sm">PO {form.customer_po.trim()}</div>}
           </div>
         )}
 
