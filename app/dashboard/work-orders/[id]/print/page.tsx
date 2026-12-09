@@ -95,7 +95,14 @@ export default async function WorkOrderPrintPage({
   // No contractor picked yet: show the unassigned lines (their contractor id is undefined, the work order's is null).
   const linesForContractor = allLines.filter((l) => (effectiveContractor(l)?.id ?? null) === (activeContractorId ?? null));
 
-  const workOrderForView = { ...workOrder, subcontractors: activeContractor || workOrder.subcontractors };
+  // Site supervisor (migration 0124): its own query so printing still works before the migration is run.
+  const { data: sv, error: svErr } = await supabase
+    .from("work_orders")
+    .select("site_supervisor_name, site_supervisor_phone, site_supervisor_email")
+    .eq("id", params.id)
+    .maybeSingle();
+
+  const workOrderForView = { ...workOrder, ...(!svErr && sv ? sv : {}), subcontractors: activeContractor || workOrder.subcontractors };
 
   return <WorkOrderPrintView workOrder={workOrderForView as any} lines={linesForContractor as any} />;
 }

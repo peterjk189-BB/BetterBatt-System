@@ -29,6 +29,8 @@ import { todayAU } from "@/lib/dates";
 import { componentQty, type Bom } from "@/lib/bom";
 import { plural } from "@/lib/units";
 import MapsLink from "../MapsLink";
+import CallLink from "../CallLink";
+import { hasSupervisor, supervisorFrom, supervisorPatch } from "@/lib/siteSupervisor";
 
 type WorkOrder = {
   id: string;
@@ -45,6 +47,10 @@ type WorkOrder = {
   on_hold?: boolean;
   hold_reason?: string | null;
   authorised_at?: string | null;
+  /** Copied from the quote (migration 0124); can be changed here for this job. */
+  site_supervisor_name?: string | null;
+  site_supervisor_phone?: string | null;
+  site_supervisor_email?: string | null;
 };
 
 type Line = {
@@ -101,7 +107,15 @@ export default function WorkOrderEditor({
   /** Office-only notes (work_order_internal_notes, migration 0106). Never shown to the contractor. */
   internalNotes?: string;
   lines: Line[];
-  prefillHeader: { project_id: string; wo_number: string; po_value: number; notes?: string } | null;
+  prefillHeader: {
+    project_id: string;
+    wo_number: string;
+    po_value: number;
+    notes?: string;
+    site_supervisor_name?: string;
+    site_supervisor_phone?: string;
+    site_supervisor_email?: string;
+  } | null;
   projects: Project[];
   subs: Sub[];
   labourItems: LabourItem[];
@@ -137,6 +151,7 @@ export default function WorkOrderEditor({
     jsa_received: workOrder?.jsa_received || false,
     notes: workOrder?.notes || prefillHeader?.notes || "",
     internal_notes: internalNotes || "",
+    ...supervisorFrom(workOrder ?? prefillHeader),
   });
 
   // Duplicate guard: a new work order for a quote that already has one (archived ones count) shows a red confirm popup.
@@ -451,9 +466,11 @@ export default function WorkOrderEditor({
         completed_date: f.completed_date || null,
         jsa_received: f.jsa_received,
         notes: f.notes || null,
+        // Site supervisor needs migration 0124; only sent when used (or already present) so saving still works before it is run.
+        ...(hasSupervisor(f) || workOrder.site_supervisor_name !== undefined ? supervisorPatch(f) : {}),
       })
       .eq("id", workOrder.id);
-    if (hErr) return hErr.message;
+    if (hErr) return /site_supervisor/.test(hErr.message) ? "Not saved: the site supervisor needs database update 0124 run first." : hErr.message;
     const nErr = await saveInternalNotes(workOrder.id, f.internal_notes);
     if (nErr) return nErr;
 
@@ -700,6 +717,19 @@ export default function WorkOrderEditor({
     router.refresh();
   }
 
+  /** Choosing the quote also brings in its site supervisor, unless one is already filled in here. */
+  async function pickProject(id: string) {
+    setForm((f) => ({ ...f, project_id: id }));
+    if (!id || hasSupervisor(latest.current.form)) return;
+    const { data, error: e } = await supabase
+      .from("projects")
+      .select("site_supervisor_name, site_supervisor_phone, site_supervisor_email")
+      .eq("id", id)
+      .maybeSingle();
+    if (e || !data || !hasSupervisor(supervisorFrom(data))) return;
+    setForm((f) => (f.project_id === id && !hasSupervisor(f) ? { ...f, ...supervisorFrom(data) } : f));
+  }
+
   async function save() {
     if (!isNew) return saveExisting();
     if (!form.wo_number.trim()) {
@@ -719,6 +749,7 @@ export default function WorkOrderEditor({
       completed_date: form.completed_date || null,
       jsa_received: form.jsa_received,
       notes: form.notes || null,
+      ...(hasSupervisor(form) ? supervisorPatch(form) : {}),
     };
 
     let workOrderId: string | undefined;
@@ -726,7 +757,11 @@ export default function WorkOrderEditor({
     if (isNew) {
       const { data, error: insertErr } = await supabase.from("work_orders").insert(payload).select().single();
       if (insertErr || !data) {
-        setError(insertErr?.message || "Failed to create work order.");
+        setError(
+          insertErr && /site_supervisor/.test(insertErr.message)
+            ? "Not saved: the site supervisor needs database update 0124 run first."
+            : insertErr?.message || "Failed to create work order."
+        );
         setSaving(false);
         return;
       }
@@ -1100,7 +1135,7 @@ export default function WorkOrderEditor({
           <select
             className="rounded-lg border border-[var(--border)] px-3 py-2"
             value={form.project_id}
-            onChange={(e) => setForm({ ...form, project_id: e.target.value })}
+            onChange={(e) => pickProject(e.target.value)}
           >
             <option value="">Select job / quote...</option>
             {projects.map((p) => (
@@ -1240,6 +1275,39 @@ export default function WorkOrderEditor({
             )}
           </div>
         )}
+
+        <div className="grid gap-3 rounded-lg border border-[var(--border)] p-3 sm:col-span-2 sm:grid-cols-3">
+          <p className="text-xs font-medium uppercase text-[var(--muted)] sm:col-span-3">
+            Site supervisor{" "}
+            <span className="font-normal normal-case">(from the quote — the contractor sees this; change it here if it&apos;s someone else for this job)</span>
+          </p>
+          <label className="flex flex-col gap-1 text-sm">
+            Name
+            <input
+              className="rounded-lg border border-[var(--border)] px-3 py-2"
+              value={form.site_supervisor_name}
+              onChange={(e) => setForm({ ...form, site_supervisor_name: e.target.value })}
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="flex items-center justify-between gap-2">Phone <CallLink phone={form.site_supervisor_phone} /></span>
+            <input
+              type="tel"
+              className="rounded-lg border border-[var(--border)] px-3 py-2"
+              value={form.site_supervisor_phone}
+              onChange={(e) => setForm({ ...form, site_supervisor_phone: e.target.value })}
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            Email
+            <input
+              type="email"
+              className="rounded-lg border border-[var(--border)] px-3 py-2"
+              value={form.site_supervisor_email}
+              onChange={(e) => setForm({ ...form, site_supervisor_email: e.target.value })}
+            />
+          </label>
+        </div>
 
         <label className="flex flex-col gap-1 text-sm sm:col-span-2">
           <span>

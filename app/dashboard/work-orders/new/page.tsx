@@ -87,6 +87,10 @@ export default async function NewWorkOrderPage({
         wo_number: woNumber,
         po_value: Math.round(total * 100) / 100,
         notes: ((project as any).contractor_notes as string | null) || "",
+        // The quote's site supervisor (migration 0124) is copied onto the work order.
+        site_supervisor_name: ((project as any).site_supervisor_name as string | null) || "",
+        site_supervisor_phone: ((project as any).site_supervisor_phone as string | null) || "",
+        site_supervisor_email: ((project as any).site_supervisor_email as string | null) || "",
         lines: [
           ...nonDeliveryLines.map((l) => ({
             part_id: l.part_id,
@@ -116,7 +120,19 @@ export default async function NewWorkOrderPage({
     <WorkOrderEditor
       workOrder={null}
       lines={prefill?.lines ?? []}
-      prefillHeader={prefill ? { project_id: prefill.project_id, wo_number: prefill.wo_number, po_value: prefill.po_value, notes: prefill.notes } : null}
+      prefillHeader={
+        prefill
+          ? {
+              project_id: prefill.project_id,
+              wo_number: prefill.wo_number,
+              po_value: prefill.po_value,
+              notes: prefill.notes,
+              site_supervisor_name: prefill.site_supervisor_name,
+              site_supervisor_phone: prefill.site_supervisor_phone,
+              site_supervisor_email: prefill.site_supervisor_email,
+            }
+          : null
+      }
       projects={(projects ?? []) as any}
       subs={subs ?? []}
       labourItems={labourItems ?? []}

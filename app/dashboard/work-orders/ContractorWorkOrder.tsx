@@ -11,6 +11,7 @@ import JobProgressStrip from "./JobProgressStrip";
 import SharedFiles, { type SharedFile } from "./SharedFiles";
 import { jobProgress, type ProgressInspection, type ProgressSwms } from "@/lib/jobProgress";
 import MapsLink from "../MapsLink";
+import { PhoneLink } from "../CallLink";
 
 type WoLine = {
   id: string;
@@ -52,7 +53,10 @@ export default function ContractorWorkOrder({
   progress,
   invoicing,
   sharedFiles = [],
+  supervisor = null,
 }: {
+  /** Builder's site supervisor for this job (migration 0124). */
+  supervisor?: { name: string; phone: string; email: string } | null;
   /** Tax invoicing for this contractor: switched on by the office; invoices already made for this job. */
   invoicing?: { enabled: boolean; invoices: { id: string; invoice_number: string; status: string }[] };
   workOrder: { id: string; wo_number: string; notes: string | null };
@@ -117,6 +121,24 @@ export default function ContractorWorkOrder({
         <span>{site || "Site address not set"}</span>
         <MapsLink address={site} className="text-sm" />
       </p>
+      {supervisor && (supervisor.name || supervisor.phone || supervisor.email) && (
+        <div className="mt-3 rounded-lg border border-[var(--border)] px-3 py-2 text-sm">
+          <span className="text-xs font-medium uppercase text-[var(--muted)]">Site supervisor</span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            {supervisor.name && <span className="font-semibold">{supervisor.name}</span>}
+            {supervisor.phone && (
+              <span>
+                📞 <PhoneLink phone={supervisor.phone} />
+              </span>
+            )}
+            {supervisor.email && (
+              <a href={`mailto:${supervisor.email}`} className="text-accent hover:underline">
+                {supervisor.email}
+              </a>
+            )}
+          </div>
+        </div>
+      )}
 
       <JobProgressStrip workOrderId={workOrder.id} swms={progress.swms} inspections={progress.inspections} canInspect={false} />
 
