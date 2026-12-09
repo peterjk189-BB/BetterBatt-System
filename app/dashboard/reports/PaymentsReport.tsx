@@ -234,7 +234,8 @@ export default function PaymentsReport() {
     <button
       key={g}
       onClick={() => setGroup(g)}
-      className={`rounded-lg px-3 py-1 text-xs ${group === g ? "bg-[#201f1c] text-white" : "border border-[var(--border)] text-[var(--muted)]"}`}
+      className="rounded-lg px-3 py-1 text-xs"
+      style={group === g ? { backgroundColor: "#201f1c", color: "#ffffff" } : { border: "1px solid #d8d5cd", color: "#6b6862" }}
     >
       {label}
     </button>
@@ -281,7 +282,7 @@ export default function PaymentsReport() {
 
       {error && <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">Couldn&apos;t load payments: {error}</p>}
 
-      <div ref={printRef} className="mt-4 bg-white" style={{ color: "#201f1c" }}>
+      <div ref={printRef} className="paper-sheet mt-4 rounded-xl border bg-white p-5" style={{ color: "#201f1c", borderColor: "#d8d5cd" }}>
         <div className="mb-3 flex items-baseline justify-between">
           <h2 className="text-lg font-semibold">Payments received by method</h2>
           <span className="text-sm" style={{ color: MUTED }}>{rangeLabel}</span>
@@ -374,7 +375,8 @@ export default function PaymentsReport() {
             aria-label="Payment method"
             value={methodFilter}
             onChange={(e) => setMethodFilter(e.target.value)}
-            className="rounded-lg border border-[var(--border)] bg-white px-2 py-1 text-xs"
+            className="rounded-lg border bg-white px-2 py-1 text-xs"
+            style={{ borderColor: "#d8d5cd", color: "#201f1c" }}
           >
             <option value="">All methods</option>
             {ORDER.map((m) => (
@@ -404,7 +406,7 @@ export default function PaymentsReport() {
                       <td className={td}>{r.method || "—"}</td>
                       <td className={`${td} whitespace-nowrap`}>
                         {r.invoices ? (
-                          <Link href={`/dashboard/invoices/${r.invoice_id}`} className="text-accent underline">
+                          <Link href={`/dashboard/invoices/${r.invoice_id}`} className="underline" style={{ color: "#2563eb" }}>
                             {docNo(r.invoices as any)}
                           </Link>
                         ) : (
