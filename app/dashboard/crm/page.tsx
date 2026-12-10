@@ -65,7 +65,7 @@ export default async function CrmPage({ searchParams }: { searchParams: { tab?: 
   );
   const quoteValues = await quoteValuesFor(supabase, openProjectIds);
 
-  const tab = searchParams.tab === "tasks" || searchParams.tab === "accounts" || searchParams.tab === "calendar" ? searchParams.tab : "pipeline";
+  const tab = ["pipeline", "tasks", "accounts", "calendar"].includes(searchParams.tab || "") ? (searchParams.tab as "pipeline" | "tasks" | "accounts" | "calendar") : "today";
 
   return (
     <CrmHome
