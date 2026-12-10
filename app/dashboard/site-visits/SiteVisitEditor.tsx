@@ -27,6 +27,7 @@ import {
   TRUSS_SIZES,
   UNDERFLOOR_PRODUCTS,
   UNDERFLOOR_SUITABILITY,
+  SITE_CONTACT_ROLES,
   VISIT_STATUSES,
   VISIT_TYPES,
   normaliseChecklist,
@@ -651,7 +652,7 @@ export default function SiteVisitEditor({
             </select>
             {awayWarn && <p className="mt-1 text-xs font-medium text-amber-700">{awayWarn}</p>}
           </Field>
-          <Field label={builder ? "Builder / company" : "Customer name"} className="col-span-2">
+          <Field label={builder ? "Builder / company" : checklist.site_contact_other ? "Customer name (pays the bill)" : "Customer name"} className="col-span-2">
             <input className={inputCls} value={form.customer_name} onChange={(e) => set("customer_name", e.target.value)} autoComplete="off" />
             {!form.customer_name.trim() && (
               <p className="mt-1 text-xs font-medium text-amber-700">Add a name so the visit list and alerts show who this is.</p>
@@ -703,6 +704,53 @@ export default function SiteVisitEditor({
           </a>
         )}
       </Section>
+
+      {!builder && (
+        <Section title="Site contact" hint="Use this when someone else is at the house — e.g. a tenant living there while the owner or agent pays the bill.">
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="h-4 w-4"
+              checked={checklist.site_contact_other}
+              onChange={(e) => setC("site_contact_other", e.target.checked)}
+            />
+            Someone else will be on site (different from the customer)
+          </label>
+          {checklist.site_contact_other && (
+            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <Field label="Site contact name" className="col-span-2">
+                <input className={inputCls} value={checklist.site_contact_name} onChange={(e) => setC("site_contact_name", e.target.value)} autoComplete="off" />
+              </Field>
+              <Field label="Who are they?" className="col-span-2">
+                <select className={inputCls} value={checklist.site_contact_role} onChange={(e) => setC("site_contact_role", e.target.value)}>
+                  <option value="">Select…</option>
+                  {SITE_CONTACT_ROLES.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Site contact phone" className="col-span-2">
+                <div className="flex gap-2">
+                  <input type="tel" inputMode="tel" className={inputCls} value={checklist.site_contact_phone} onChange={(e) => setC("site_contact_phone", e.target.value)} />
+                  {checklist.site_contact_phone.trim() && (
+                    <a href={`tel:${checklist.site_contact_phone.replace(/\s/g, "")}`} className="shrink-0 rounded-lg border border-[var(--border)] px-3 py-2.5 text-sm font-medium">
+                      Call
+                    </a>
+                  )}
+                </div>
+              </Field>
+              <Field label="Site contact email" className="col-span-2">
+                <input type="email" inputMode="email" className={inputCls} value={checklist.site_contact_email} onChange={(e) => setC("site_contact_email", e.target.value)} />
+              </Field>
+              <Field label="Access notes (best time, pets, parking, call ahead)" className="col-span-2 sm:col-span-4">
+                <input className={inputCls} value={checklist.site_contact_notes} onChange={(e) => setC("site_contact_notes", e.target.value)} placeholder="e.g. Call 30 mins before — dog in backyard" />
+              </Field>
+            </div>
+          )}
+        </Section>
+      )}
 
       {builder ? (
         <>

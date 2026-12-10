@@ -206,7 +206,7 @@ export default function SiteVisitPrintView({
             <Field span={2} label="Visit date" value={fmtLongDate(visit.visit_date)} />
             <Field span={1} label="Time" value={fmtTime(visit.visit_time)} />
             <Field span={3} label="Assigned to" value={assignedName} />
-            <Field span={3} label={builder ? "Builder / company" : "Customer name"} value={visit.customer_name} builder={builder} />
+            <Field span={3} label={builder ? "Builder / company" : c.site_contact_other ? "Customer name (pays the bill)" : "Customer name"} value={visit.customer_name} builder={builder} />
             <Field span={3} label="Existing customer (builders etc.)" value={customerAccount} />
             {builder && <Field span={2} label="Main contact (office / estimator)" value={c.main_contact} />}
             {!builder && (
@@ -219,6 +219,18 @@ export default function SiteVisitPrintView({
             <Field span={builder ? 2 : 3} label={builder ? "Main contact email" : "Email"} value={visit.email} />
           </Grid>
         </Card>
+
+        {!builder && c.site_contact_other && (
+          <Card title="Site contact">
+            <Grid>
+              <Field span={3} label="Site contact name" value={c.site_contact_name} />
+              <Field span={3} label="Who are they?" value={c.site_contact_role} />
+              <Field span={3} label="Site contact phone" value={c.site_contact_phone} />
+              <Field span={3} label="Site contact email" value={c.site_contact_email} />
+              <Field span={6} label="Access notes" value={c.site_contact_notes} />
+            </Grid>
+          </Card>
+        )}
 
         {builder && (
           <Card title="Site details & people on site" hint="The supervisor on the day is often not the person who booked the visit, so they get their own contact.">
