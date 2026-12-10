@@ -128,6 +128,14 @@ export const ALL_TABS = [
     adminOnly: false,
     group: "Insights",
   },
+  {
+    key: "company-documents",
+    href: "/dashboard/company-documents",
+    label: "Company Documents",
+    desc: "Better Batt's public liability certificate and other insurance papers, with expiry reminders",
+    adminOnly: false,
+    group: "Admin",
+  },
   { key: "users", href: "/dashboard/users", label: "Users", desc: "Invite and manage app users", adminOnly: true, group: "Admin" },
   { key: "audit-log", href: "/dashboard/audit-log", label: "Audit Log", desc: "Sign-ins and record changes", adminOnly: true, group: "Admin" },
   {
@@ -144,7 +152,7 @@ export const ALL_TABS = [
  * Tabs for office and admin users only. Installers never get them (the page itself redirects them too),
  * and every office/admin user has them even when a custom tab list was saved before the tab existed.
  */
-export const STAFF_ONLY_TABS: readonly string[] = ["maps"];
+export const STAFF_ONLY_TABS: readonly string[] = ["maps", "company-documents"];
 const isStaffRole = (role: string | null | undefined) => role === "admin" || role === "office";
 
 export type TabKey = (typeof ALL_TABS)[number]["key"];

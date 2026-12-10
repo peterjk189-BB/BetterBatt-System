@@ -13,6 +13,7 @@ Return ONLY a JSON object, no other text, with these keys:
 "policy_number" (string or null),
 "insured_name" (the insured business/person or null),
 "cover_amount" (public/products liability limit as a number in dollars, e.g. 20000000, or null),
+"start_date" (the policy period START date as YYYY-MM-DD, or null),
 "expiry_date" (the policy period END / expiry date as YYYY-MM-DD. Dates are Australian day/month/year. null if you cannot find it).`;
 
 export async function POST(req: Request) {
@@ -70,6 +71,7 @@ export async function POST(req: Request) {
       insured_name: o.insured_name || null,
       cover_amount: typeof o.cover_amount === "number" ? o.cover_amount : null,
       expiry_date: expiry,
+      start_date: typeof o.start_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(o.start_date) ? o.start_date : null,
     });
   } catch {
     return NextResponse.json({ error: "read_failed" }, { status: 502 });

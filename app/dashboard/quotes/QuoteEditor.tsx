@@ -295,6 +295,7 @@ export default function QuoteEditor({
   const [emailOpen, setEmailOpen] = useState(false);
   const [emailAddress, setEmailAddress] = useState(project?.contact_email || "");
   const [emailMessage, setEmailMessage] = useState("");
+  const [emailAttachPl, setEmailAttachPl] = useState(false);
   const [emailSending, setEmailSending] = useState(false);
   const [emailError, setEmailError] = useState("");
   const [emailSent, setEmailSent] = useState(false);
@@ -324,7 +325,7 @@ export default function QuoteEditor({
       const res = await fetch("/api/quote-email", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ project_id: project.id, to_email: emailAddress.trim(), message: emailMessage }),
+        body: JSON.stringify({ project_id: project.id, to_email: emailAddress.trim(), message: emailMessage, attach_pl: emailAttachPl }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -2397,6 +2398,11 @@ export default function QuoteEditor({
                     value={emailMessage}
                     onChange={(e) => setEmailMessage(e.target.value)}
                   />
+                </label>
+                <label className="mt-3 flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={emailAttachPl} onChange={(e) => setEmailAttachPl(e.target.checked)} />
+                  Attach our public liability certificate
+                  <span className="text-[var(--muted)]">(from Company Documents)</span>
                 </label>
                 {emailError && <p className="mt-2 text-sm text-red-700">{emailError}</p>}
                 <div className="mt-5 flex justify-end gap-3">

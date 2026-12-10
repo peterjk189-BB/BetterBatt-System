@@ -5,6 +5,8 @@ import { getEmailSender } from "@/lib/emailSender";
 import { logAudit } from "@/lib/audit";
 import { siteAddress } from "@/lib/siteAddress";
 import { sendEmail, siteUrl, brandedEmailHtml, cleanEmailList } from "@/lib/email";
+import { docAsAttachment, fmtDate, loadCurrentDoc, PUBLIC_LIABILITY } from "@/lib/companyDocs";
+import { daysBetween, todayISO } from "@/lib/crm";
 
 export async function POST(req: Request) {
   const supabase = await createClient();
@@ -56,6 +58,21 @@ export async function POST(req: Request) {
     : ""; 
   const customerName = (project.customers as any)?.name || "";
 
+  // Optional: attach Better Batt's current public liability certificate (ticked by the office in the email box).
+  let plAttachment: { filename: string; content: string } | null = null;
+  let plDocId: string | null = null;
+  if (body.attach_pl) {
+    const doc = await loadCurrentDoc(supabase, PUBLIC_LIABILITY);
+    if (!doc) return NextResponse.json({ error: "No public liability certificate has been uploaded yet. Add it on the Company Documents page, or untick \"Attach our public liability certificate\"." }, { status: 400 });
+    if (doc.expiry_date && daysBetween(todayISO(), doc.expiry_date) < 0) {
+      return NextResponse.json({ error: `The public liability certificate on file expired on ${fmtDate(doc.expiry_date)}. Upload the renewed one on the Company Documents page, or untick the attach box.` }, { status: 400 });
+    }
+    const att = await docAsAttachment(supabase, doc);
+    if ("error" in att) return NextResponse.json({ error: att.error }, { status: 400 });
+    plAttachment = att;
+    plDocId = doc.id;
+  }
+
   const result = await sendEmail({
       kind: "quotes",
     sender: await getEmailSender(supabase, user),
@@ -65,7 +82,9 @@ export async function POST(req: Request) {
       previewText: `Your quote ${quoteLabel(project as any)} from Better Batt Insulation is ready to view and accept online.`,
       heading: `Your quote is ready`,
       bodyHtml: `${msgHtml}<p style="margin:0 0 14px;">Hi ${customerName || "there"},</p>
-        <p style="margin:0;">Thank you for the opportunity to quote. Your quote from Better Batt Insulation is ready. Use the button below to review the details and accept it online. If you have any questions, just reply to this email.</p>`,
+        <p style="margin:0;">Thank you for the opportunity to quote. Your quote from Better Batt Insulation is ready. Use the button below to review the details and accept it online. If you have any questions, just reply to this email.</p>${
+          plAttachment ? `<p style="margin:14px 0 0;">Our current public liability certificate of currency is attached for your records.</p>` : ""
+        }`,
       rows: [
         { label: "Quote number", value: quoteLabel(project as any) },
         ...(siteAddress(project as any) ? [{ label: "Site address", value: siteAddress(project as any) }] : []),
@@ -73,6 +92,7 @@ export async function POST(req: Request) {
       buttonText: "View & accept quote",
       buttonUrl: link,
     }),
+    ...(plAttachment ? { attachments: [plAttachment] } : {}),
   });
 
   if (!result.ok) {
@@ -86,12 +106,23 @@ export async function POST(req: Request) {
   const emailedAt = new Date().toISOString();
   await supabase.from("projects").update({ emailed_at: emailedAt, emailed_to: toEmail }).eq("id", project.id);
 
+  if (plDocId) {
+    const sender = await getEmailSender(supabase, user);
+    await supabase.from("company_document_sends").insert({
+      document_id: plDocId,
+      customer_id: project.customer_id || null,
+      project_id: project.id,
+      sent_to: toEmail,
+      sent_by: sender?.name || user.email || null,
+    });
+  }
+
   await logAudit(supabase, {
     eventType: "update",
     entityType: "quote",
     entityId: project.id,
     entityLabel: quoteLabel(project as any),
-    details: `Emailed quote link to ${toEmail}`,
+    details: `Emailed quote link to ${toEmail}${plDocId ? " with public liability certificate" : ""}`,
   });
 
   return NextResponse.json({ ok: true, emailed_at: emailedAt, emailed_to: toEmail });
