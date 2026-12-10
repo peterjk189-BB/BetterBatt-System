@@ -1,7 +1,7 @@
 "use client";
 import { quoteLabel } from "@/lib/quoteLabel";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -25,6 +25,7 @@ import {
 } from "@/lib/crm";
 import { moveStage, type FollowUpChoice } from "@/lib/crmActions";
 import FollowUpDialog from "./FollowUpDialog";
+import PipelineList from "./PipelineList";
 import CrmCalendar from "./CrmCalendar";
 
 type Customer = {
@@ -49,6 +50,7 @@ export default function CrmHome({
   initialTasks,
   staff,
   customers,
+  quoteValues = {},
 }: {
   userId: string;
   initialTab: Tab;
@@ -56,6 +58,7 @@ export default function CrmHome({
   initialTasks: Task[];
   staff: Staff[];
   customers: Customer[];
+  quoteValues?: Record<string, number>;
 }) {
   const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
@@ -124,6 +127,9 @@ export default function CrmHome({
         <Pipeline
           leads={leads}
           setLeads={setLeads}
+          tasks={tasks}
+          setTasks={setTasks}
+          quoteValues={quoteValues}
           staff={staff}
           userId={userId}
           supabase={supabase}
@@ -147,6 +153,9 @@ export default function CrmHome({
 function Pipeline({
   leads,
   setLeads,
+  tasks,
+  setTasks,
+  quoteValues,
   staff,
   userId,
   supabase,
@@ -155,6 +164,9 @@ function Pipeline({
 }: {
   leads: Lead[];
   setLeads: React.Dispatch<React.SetStateAction<Lead[]>>;
+  tasks: Task[];
+  setTasks: React.Dispatch<React.SetStateAction<Task[]>>;
+  quoteValues: Record<string, number>;
   staff: Staff[];
   userId: string;
   supabase: ReturnType<typeof createClient>;
@@ -165,6 +177,23 @@ function Pipeline({
   const [lostFor, setLostFor] = useState<Lead | null>(null);
   const [lostReason, setLostReason] = useState<string>(LOST_REASONS[0]);
   const [followFor, setFollowFor] = useState<Lead | null>(null);
+  // List is the default; the board stays one click away (remembered on this computer).
+  const [view, setView] = useState<"list" | "board">("list");
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("crm-pipeline-view") === "board") setView("board");
+    } catch {
+      /* ignore */
+    }
+  }, []);
+  function pickView(v: "list" | "board") {
+    setView(v);
+    try {
+      localStorage.setItem("crm-pipeline-view", v);
+    } catch {
+      /* ignore */
+    }
+  }
   const [search, setSearch] = useState("");
   const [showClosed, setShowClosed] = useState(false);
   const today = todayISO();
@@ -200,6 +229,33 @@ function Pipeline({
 
   return (
     <div>
+      <div className="mt-4 flex justify-end">
+        <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface)] p-0.5 text-sm">
+          {(["list", "board"] as const).map((v) => (
+            <button
+              key={v}
+              onClick={() => pickView(v)}
+              className={`rounded-md px-3 py-1 ${view === v ? "bg-[#201f1c] font-semibold text-white" : "text-[var(--muted)]"}`}
+            >
+              {v === "list" ? "List" : "Board"}
+            </button>
+          ))}
+        </div>
+      </div>
+      {view === "list" ? (
+        <PipelineList
+          leads={leads}
+          tasks={tasks}
+          setTasks={setTasks}
+          staff={staff}
+          userId={userId}
+          supabase={supabase}
+          setError={setError}
+          quoteValues={quoteValues}
+          onChangeStage={(l, to) => change(l, to)}
+        />
+      ) : (
+      <>
       <div className="mt-4 flex flex-wrap items-center gap-4">
         <input
           className="w-full max-w-sm rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
@@ -278,6 +334,9 @@ function Pipeline({
           );
         })}
       </div>
+
+      </>
+      )}
 
       {followFor && (
         <FollowUpDialog

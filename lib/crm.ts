@@ -40,8 +40,8 @@ export type Lead = {
   archived: boolean;
   created_at: string;
   updated_at: string;
-  customers?: { name: string } | null;
-  projects?: { quote_number: number; outcome: string } | null;
+  customers?: { name: string; category?: string | null } | null;
+  projects?: { quote_number: number; revision_letter?: string | null; outcome: string } | null;
   site_visits?: { visit_number: number; status: string } | null;
 };
 
