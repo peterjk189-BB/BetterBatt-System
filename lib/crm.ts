@@ -40,8 +40,8 @@ export type Lead = {
   archived: boolean;
   created_at: string;
   updated_at: string;
-  customers?: { name: string } | null;
-  projects?: { quote_number: number; outcome: string } | null;
+  customers?: { name: string; category?: string | null } | null;
+  projects?: { quote_number: number; revision_letter?: string | null; outcome: string } | null;
   site_visits?: { visit_number: number; status: string } | null;
 };
 
@@ -82,6 +82,18 @@ export function todayISO(): string {
 export function addDaysISO(iso: string, days: number): string {
   const d = new Date(iso + "T00:00:00");
   d.setDate(d.getDate() + days);
+  return d.toLocaleDateString("en-CA");
+}
+
+/** Adds working days (Mon–Fri), skipping weekends. Public holidays aren't skipped — change the date if one falls in the way. */
+export function addBusinessDaysISO(iso: string, days: number): string {
+  const d = new Date(iso + "T00:00:00");
+  let left = days;
+  while (left > 0) {
+    d.setDate(d.getDate() + 1);
+    const dow = d.getDay();
+    if (dow !== 0 && dow !== 6) left--;
+  }
   return d.toLocaleDateString("en-CA");
 }
 
