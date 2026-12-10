@@ -24,7 +24,8 @@ import {
   type Stage,
   type Task,
 } from "@/lib/crm";
-import { logActivity, moveStage } from "@/lib/crmActions";
+import { logActivity, moveStage, type FollowUpChoice } from "@/lib/crmActions";
+import FollowUpDialog from "../../FollowUpDialog";
 import { AutoTextarea, EditableNote } from "../../ActivityParts";
 
 const inputCls =
@@ -63,6 +64,7 @@ export default function LeadEditor({
   const [saved, setSaved] = useState<string | null>(null);
   const [lostPick, setLostPick] = useState<string>(LOST_REASONS[0]);
   const [askLost, setAskLost] = useState(false);
+  const [askFollow, setAskFollow] = useState(false);
 
   const [actKind, setActKind] = useState<string>("Call");
   const [actNote, setActNote] = useState("");
@@ -98,14 +100,19 @@ export default function LeadEditor({
     router.refresh();
   }
 
-  async function changeStage(to: Stage, reason?: string) {
+  async function changeStage(to: Stage, reason?: string, followUp?: FollowUpChoice) {
     if (to === stage) return;
     if (to === "Lost" && reason === undefined) {
       setAskLost(true);
       return;
     }
+    // Moving up to "Quote sent": ask when to follow up (defaults to 5 working days).
+    if (to === "Quote sent" && STAGES.indexOf(stage) < STAGES.indexOf("Quote sent") && followUp === undefined) {
+      setAskFollow(true);
+      return;
+    }
     setError(null);
-    const err = await moveStage(supabase, lead, stage, to, userId, reason);
+    const err = await moveStage(supabase, lead, stage, to, userId, reason, followUp);
     if (err) return setError(err);
     set("stage", to);
     set("lost_reason", to === "Lost" ? reason || null : null);
@@ -118,7 +125,7 @@ export default function LeadEditor({
     set("project_id", id || null);
     set("projects", q ? { quote_number: q.quote_number, outcome: q.outcome } : null);
     await supabase.from("crm_leads").update({ project_id: id || null }).eq("id", lead.id);
-    // A quote now exists, so the lead is at least "Quote sent" — which also sets the 3 / 7 day follow-ups.
+    // A quote now exists, so the lead is at least "Quote sent" — which asks when to follow up.
     if (q && ["New enquiry", "Site visit booked"].includes(lead.stage)) {
       await changeStage("Quote sent");
     }
@@ -427,6 +434,17 @@ export default function LeadEditor({
           ))}
         </div>
       </Card>
+
+      {askFollow && (
+        <FollowUpDialog
+          name={lead.name}
+          onCancel={() => setAskFollow(false)}
+          onConfirm={(c) => {
+            setAskFollow(false);
+            changeStage("Quote sent", undefined, c);
+          }}
+        />
+      )}
 
       {askLost && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">

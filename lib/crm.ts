@@ -85,6 +85,18 @@ export function addDaysISO(iso: string, days: number): string {
   return d.toLocaleDateString("en-CA");
 }
 
+/** Adds working days (Mon–Fri), skipping weekends. Public holidays aren't skipped — change the date if one falls in the way. */
+export function addBusinessDaysISO(iso: string, days: number): string {
+  const d = new Date(iso + "T00:00:00");
+  let left = days;
+  while (left > 0) {
+    d.setDate(d.getDate() + 1);
+    const dow = d.getDay();
+    if (dow !== 0 && dow !== 6) left--;
+  }
+  return d.toLocaleDateString("en-CA");
+}
+
 export function fmtDay(iso: string | null | undefined): string {
   if (!iso) return "—";
   const d = new Date(iso.length === 10 ? iso + "T00:00:00" : iso);

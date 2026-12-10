@@ -168,6 +168,12 @@ export default function CrmPanel({ seed, mode }: { seed: CrmSeed; mode: "record"
     load();
   }
 
+  async function moveTask(t: Task, date: string) {
+    const { error: err } = await supabase.from("crm_tasks").update({ due_date: date }).eq("id", t.id);
+    if (err) return setError(err.message);
+    setTasks((all) => all.map((x) => (x.id === t.id ? { ...x, due_date: date } : x)));
+  }
+
   async function toggle(t: Task) {
     const done = !t.done;
     const { error: err } = await supabase
@@ -231,13 +237,21 @@ export default function CrmPanel({ seed, mode }: { seed: CrmSeed; mode: "record"
               {open.map((t) => {
                 const d = dueLabel(t.due_date, today);
                 return (
-                  <label key={t.id} className="flex items-center gap-3 py-2">
-                    <input type="checkbox" checked={false} onChange={() => toggle(t)} className="h-4 w-4" />
+                  <div key={t.id} className="flex flex-wrap items-center gap-3 py-2">
+                    <input type="checkbox" checked={false} onChange={() => toggle(t)} className="h-4 w-4" aria-label={`Mark done: ${t.title}`} />
                     <span className="flex-1">
                       {t.title} <span className="text-[var(--muted)]">· {t.kind} · {staffName(staff, t.assigned_to)}</span>
+                      {t.note && <span className="block text-xs italic text-[#5f6062]">{t.note}</span>}
                     </span>
-                    <span className={d.overdue ? "font-semibold text-red-700" : "text-[var(--muted)]"}>{d.text}</span>
-                  </label>
+                    <span className={`text-xs ${d.overdue ? "font-semibold text-red-700" : "text-[var(--muted)]"}`}>{d.text}</span>
+                    <input
+                      type="date"
+                      title="Change the follow-up date"
+                      value={t.due_date}
+                      onChange={(e) => e.target.value && moveTask(t, e.target.value)}
+                      className="rounded border border-[var(--border)] px-1.5 py-0.5 text-xs"
+                    />
+                  </div>
                 );
               })}
               {done.slice(0, 3).map((t) => (

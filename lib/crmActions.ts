@@ -1,29 +1,54 @@
 import type { createClient } from "@/lib/supabase/client";
-import { STAGES, addDaysISO, todayISO, type Stage } from "@/lib/crm";
+import { STAGES, addBusinessDaysISO, todayISO, type Stage } from "@/lib/crm";
 
 type Db = ReturnType<typeof createClient>;
 
-/** Days after a quote goes out for the two automatic follow-up calls. */
-export const FOLLOW_UP_DAYS = { first: 7, second: 15 } as const;
+/** Working days after a quote goes out for the follow-up call (weekends skipped). */
+export const FOLLOW_UP_BUSINESS_DAYS = 5;
 
-/** Auto follow-ups once a quote is out: a call at 7 days and again at 15. */
+/** The default follow-up date for a quote sent today: 5 working days out. */
+export function defaultFollowUpDate(from = todayISO()) {
+  return addBusinessDaysISO(from, FOLLOW_UP_BUSINESS_DAYS);
+}
+
+/** What to do about the follow-up when a quote goes out: a chosen date (and note), or null for none. */
+export type FollowUpChoice = { date: string; note?: string | null } | null;
+
+/**
+ * One follow-up call once a quote is out, 5 working days later unless the office picked another date
+ * (e.g. the customer said when to ring). Any earlier open auto follow-up for the same enquiry is closed
+ * first, so there's only ever one.
+ */
 export async function createFollowUps(
   supabase: Db,
   lead: { id: string; name: string; owner_id: string | null },
-  userId: string
+  userId: string,
+  choice?: FollowUpChoice
 ) {
+  if (choice === null) return null;
   const assignee = lead.owner_id || userId;
-  const today = todayISO();
-  const { error } = await supabase.from("crm_tasks").insert([
-    { title: `Follow up quote — ${lead.name}`, kind: "Call", due_date: addDaysISO(today, FOLLOW_UP_DAYS.first), assigned_to: assignee, lead_id: lead.id, auto: true, created_by: userId },
-    { title: `Second follow up — ${lead.name}`, kind: "Call", due_date: addDaysISO(today, FOLLOW_UP_DAYS.second), assigned_to: assignee, lead_id: lead.id, auto: true, created_by: userId },
-  ]);
+  await supabase
+    .from("crm_tasks")
+    .update({ done: true, done_at: new Date().toISOString(), done_by: userId })
+    .eq("lead_id", lead.id)
+    .eq("done", false)
+    .eq("auto", true);
+  const { error } = await supabase.from("crm_tasks").insert({
+    title: `Follow up quote — ${lead.name}`,
+    kind: "Call",
+    due_date: choice?.date || defaultFollowUpDate(),
+    note: choice?.note?.trim() || null,
+    assigned_to: assignee,
+    lead_id: lead.id,
+    auto: true,
+    created_by: userId,
+  });
   return error;
 }
 
 /**
- * Moves a lead to a new stage. Reaching "Quote sent" creates the auto
- * follow-ups; Won / Lost clears the lead's open auto follow-ups.
+ * Moves a lead to a new stage. Reaching "Quote sent" creates the follow-up (default 5 working days,
+ * or the date chosen; null = none); Won / Lost clears the lead's open auto follow-up.
  */
 export async function moveStage(
   supabase: Db,
@@ -31,14 +56,15 @@ export async function moveStage(
   from: Stage,
   to: Stage,
   userId: string,
-  lostReason?: string | null
+  lostReason?: string | null,
+  followUp?: FollowUpChoice
 ): Promise<string | null> {
   const patch: Record<string, unknown> = { stage: to, lost_reason: to === "Lost" ? lostReason || null : null };
   const { error } = await supabase.from("crm_leads").update(patch).eq("id", lead.id);
   if (error) return error.message;
 
   if (to === "Quote sent" && STAGES.indexOf(from) < STAGES.indexOf("Quote sent")) {
-    const e = await createFollowUps(supabase, lead, userId);
+    const e = await createFollowUps(supabase, lead, userId, followUp);
     if (e) return e.message;
   }
   if (to === "Won" || to === "Lost") {

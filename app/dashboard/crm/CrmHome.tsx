@@ -23,7 +23,8 @@ import {
   type Stage,
   type Task,
 } from "@/lib/crm";
-import { moveStage } from "@/lib/crmActions";
+import { moveStage, type FollowUpChoice } from "@/lib/crmActions";
+import FollowUpDialog from "./FollowUpDialog";
 import CrmCalendar from "./CrmCalendar";
 
 type Customer = {
@@ -163,6 +164,7 @@ function Pipeline({
   const [dragId, setDragId] = useState<string | null>(null);
   const [lostFor, setLostFor] = useState<Lead | null>(null);
   const [lostReason, setLostReason] = useState<string>(LOST_REASONS[0]);
+  const [followFor, setFollowFor] = useState<Lead | null>(null);
   const [search, setSearch] = useState("");
   const [showClosed, setShowClosed] = useState(false);
   const today = todayISO();
@@ -172,15 +174,20 @@ function Pipeline({
     (l) => !q || [l.name, l.suburb, l.phone, l.address].some((v) => (v || "").toLowerCase().includes(q))
   );
 
-  async function change(lead: Lead, to: Stage, reason?: string) {
+  async function change(lead: Lead, to: Stage, reason?: string, followUp?: FollowUpChoice) {
     const from = effectiveStage(lead);
     if (from === to) return;
     if (to === "Lost" && reason === undefined) {
       setLostFor(lead);
       return;
     }
+    // Moving up to "Quote sent": ask when to follow up (defaults to 5 working days).
+    if (to === "Quote sent" && STAGES.indexOf(from) < STAGES.indexOf("Quote sent") && followUp === undefined) {
+      setFollowFor(lead);
+      return;
+    }
     setError(null);
-    const err = await moveStage(supabase, lead, from, to, userId, reason);
+    const err = await moveStage(supabase, lead, from, to, userId, reason, followUp);
     if (err) {
       setError(err);
       return;
@@ -271,6 +278,18 @@ function Pipeline({
           );
         })}
       </div>
+
+      {followFor && (
+        <FollowUpDialog
+          name={followFor.name}
+          onCancel={() => setFollowFor(null)}
+          onConfirm={(c) => {
+            const l = followFor;
+            setFollowFor(null);
+            change(l, "Quote sent", undefined, c);
+          }}
+        />
+      )}
 
       {lostFor && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
@@ -422,6 +441,7 @@ function Tasks({
         />
         <div className="min-w-0 flex-1">
           <div className={t.done ? "text-[var(--muted)] line-through" : "font-medium"}>{t.title}</div>
+          {t.note && <div className="text-xs italic text-[#5f6062]">{t.note}</div>}
           <div className="text-xs text-[var(--muted)]">
             {t.kind}
             {t.customer_id && t.customers?.name ? (
@@ -558,7 +578,7 @@ function Tasks({
           <Group title="Upcoming" list={upcoming} />
           {mine.length === 0 && (
             <p className="mt-6 rounded-xl border border-dashed border-[var(--border)] px-4 py-8 text-center text-sm text-[var(--muted)]">
-              No open tasks{who === userId ? " for you" : ""}. Tasks are created automatically 7 and 15 days after a quote is sent.
+              No open tasks{who === userId ? " for you" : ""}. A follow-up call is set automatically 5 working days after a quote is sent.
             </p>
           )}
         </>
