@@ -218,15 +218,15 @@ export default async function DashboardHome() {
         <div className="mt-8 rounded-xl border border-[var(--border)] border-t-4 border-t-[#fdb930] bg-[var(--surface)] p-4 shadow-sm">
           <div className="flex items-center justify-between">
             <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">My follow-ups due</p>
-            <a href="/dashboard/crm?tab=tasks" className="text-sm text-accent hover:underline">
-              Open tasks
+            <a href="/dashboard/crm" className="text-sm text-accent hover:underline">
+              Open My day
             </a>
           </div>
           <div className="mt-2 divide-y divide-[var(--border)]">
             {myTasks.map((t) => (
               <a
                 key={t.id}
-                href={t.lead_id ? `/dashboard/crm/leads/${t.lead_id}` : t.customer_id ? `/dashboard/crm/accounts/${t.customer_id}` : "/dashboard/crm?tab=tasks"}
+                href={t.lead_id ? `/dashboard/crm/leads/${t.lead_id}` : t.customer_id ? `/dashboard/crm/accounts/${t.customer_id}` : "/dashboard/crm"}
                 className="flex items-center justify-between gap-3 py-2 text-sm hover:underline"
               >
                 <span className="min-w-0 truncate font-medium">{t.title}</span>

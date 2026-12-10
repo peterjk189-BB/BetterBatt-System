@@ -622,7 +622,7 @@ export default function CalendarView({
           ? `/dashboard/crm/leads/${t.lead_id}`
           : t.customer_id
           ? `/dashboard/crm/accounts/${t.customer_id}`
-          : "/dashboard/crm?tab=tasks",
+          : "/dashboard/crm",
         who: t.customers?.name || t.leads?.name || "",
       });
     }

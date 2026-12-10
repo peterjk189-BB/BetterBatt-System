@@ -26,6 +26,7 @@ import {
 import { moveStage, type FollowUpChoice } from "@/lib/crmActions";
 import FollowUpDialog from "./FollowUpDialog";
 import PipelineList from "./PipelineList";
+import MyDay from "./MyDay";
 import CrmCalendar from "./CrmCalendar";
 
 type Customer = {
@@ -38,7 +39,7 @@ type Customer = {
   crm_owner_id: string | null;
 };
 
-type Tab = "pipeline" | "tasks" | "calendar" | "accounts";
+type Tab = "today" | "pipeline" | "tasks" | "calendar" | "accounts";
 
 const inputCls =
   "w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm focus:border-[var(--brand-gold-dark)] focus:outline-none";
@@ -88,15 +89,16 @@ export default function CrmHome({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">CRM</h1>
-          <p className="mt-1 text-sm text-[var(--muted)]">Enquiries, follow-ups and repeat work. Use “+ Enquiry” (bottom right) to log a call or email.</p>
+          <p className="mt-1 text-sm text-[var(--muted)]">Who to ring today, the pipeline and repeat work. Use “+ Enquiry” (bottom right) to log a new call or email.</p>
         </div>
       </div>
 
       <div className="mt-4 flex flex-wrap gap-2">
         {(
           [
+            ["today", "My day", myOpenDue],
             ["pipeline", "Pipeline", leads.filter((l) => !["Won", "Lost"].includes(effectiveStage(l))).length],
-            ["tasks", "Tasks", myOpenDue],
+            ["tasks", "All tasks", 0],
             ["calendar", "Calendar", 0],
             ["accounts", "Repeat work", accountsDue],
           ] as [Tab, string, number][]
@@ -105,7 +107,7 @@ export default function CrmHome({
             key={k}
             onClick={() => {
               setTab(k);
-              router.replace(`/dashboard/crm${k === "pipeline" ? "" : `?tab=${k}`}`, { scroll: false });
+              router.replace(`/dashboard/crm${k === "today" ? "" : `?tab=${k}`}`, { scroll: false });
             }}
             className={`rounded-full border px-4 py-1.5 text-sm font-medium ${
               tab === k ? "border-[#201f1c] bg-[#201f1c] text-white" : "border-[var(--border)] text-[var(--muted)]"
@@ -123,6 +125,24 @@ export default function CrmHome({
 
       {error && <div className="mt-4 rounded-lg border border-red-300 bg-red-50 px-4 py-2 text-sm text-red-900">{error}</div>}
 
+      {tab === "today" && (
+        <MyDay
+          leads={leads}
+          setLeads={setLeads}
+          tasks={tasks}
+          setTasks={setTasks}
+          customers={customers}
+          staff={staff}
+          userId={userId}
+          supabase={supabase}
+          setError={setError}
+          quoteValues={quoteValues}
+          openPipeline={() => {
+            setTab("pipeline");
+            router.replace("/dashboard/crm?tab=pipeline", { scroll: false });
+          }}
+        />
+      )}
       {tab === "pipeline" && (
         <Pipeline
           leads={leads}
