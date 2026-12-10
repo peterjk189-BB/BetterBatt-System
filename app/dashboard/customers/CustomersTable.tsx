@@ -9,6 +9,7 @@ import CustomerRating, { GradeBadge } from "./CustomerRating";
 import type { Grade } from "@/lib/builderRating";
 import { logAudit } from "@/lib/audit";
 import OtherContacts from "./OtherContacts";
+import SendPlCertificate from "./SendPlCertificate";
 
 type Customer = {
   id: string;
@@ -575,7 +576,10 @@ export default function CustomersTable({
                 </label>
               </div>
               {editing ? (
-                <OtherContacts customerId={editing.id} />
+                <>
+                  <OtherContacts customerId={editing.id} />
+                  <SendPlCertificate customerId={editing.id} defaultTo={form.contact_email} />
+                </>
               ) : (
                 <p className="mt-2 border-t border-[var(--border)] pt-4 text-xs text-[var(--muted)]">Save the customer first, then you can add other contacts (supervisor etc).</p>
               )}
