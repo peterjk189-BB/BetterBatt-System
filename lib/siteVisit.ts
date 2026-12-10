@@ -71,6 +71,15 @@ export type Checklist = {
 
   power_isolation_explained: boolean;
 
+  // Retro-fit visits: someone other than the paying customer is at the house
+  // (e.g. a tenant living there while the owner / agent pays the bill).
+  site_contact_other: boolean;
+  site_contact_name: string;
+  site_contact_role: string;
+  site_contact_phone: string;
+  site_contact_email: string;
+  site_contact_notes: string;
+
   // Building-site visits only
   quote_walls: boolean;
   stage: string;
@@ -98,6 +107,9 @@ export type Checklist = {
   /** Room-by-room length × width, used to work out the m² on site. */
   rooms: Room[];
 };
+
+/** Who the site contact is, when they're not the customer paying the bill. */
+export const SITE_CONTACT_ROLES = ["Tenant", "Owner", "Property manager / agent", "Family member", "Other"] as const;
 
 export type Room = { id: string; area: "Ceiling" | "Underfloor"; name: string; length: string; width: string };
 
@@ -144,6 +156,13 @@ export const EMPTY_CHECKLIST: Checklist = {
   underfloor_products: [],
 
   power_isolation_explained: false,
+
+  site_contact_other: false,
+  site_contact_name: "",
+  site_contact_role: "",
+  site_contact_phone: "",
+  site_contact_email: "",
+  site_contact_notes: "",
 
   quote_walls: false,
   stage: "",

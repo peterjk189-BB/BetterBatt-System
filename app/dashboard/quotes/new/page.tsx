@@ -75,8 +75,18 @@ export default async function NewQuotePage({ searchParams }: { searchParams: { s
         contact_phone: v.phone || "",
         contact_email: v.email || "",
         // The site visit's "Site supervisor" carries over as the quote's site supervisor.
-        site_supervisor_name: c.supervisor_name || "",
-        site_supervisor_phone: c.supervisor_phone || "",
+        // On a retro fit, a separate site contact (e.g. the tenant) fills that slot instead, so it
+        // flows on to the work order and the installer knows who to call.
+        ...(v.visit_type !== "Building site" && c.site_contact_other && c.site_contact_name.trim()
+          ? {
+              site_supervisor_name: [c.site_contact_name.trim(), c.site_contact_role ? `(${c.site_contact_role})` : ""].filter(Boolean).join(" "),
+              site_supervisor_phone: c.site_contact_phone || "",
+              site_supervisor_email: c.site_contact_email || "",
+            }
+          : {
+              site_supervisor_name: c.supervisor_name || "",
+              site_supervisor_phone: c.supervisor_phone || "",
+            }),
         address: v.address || "",
         suburb: v.suburb || "",
         lines: wanted.map((w, i) => ({
