@@ -6,7 +6,7 @@ import Link from "next/link";
 import PoSendActions from "./PoSendActions";
 import { createClient } from "@/lib/supabase/client";
 import { logAudit } from "@/lib/audit";
-import { plural, unitsOf } from "@/lib/units";
+import { packsOf, plural, splitPacks, unitsOf } from "@/lib/units";
 import { fuelLevyAmount } from "@/lib/poFuel";
 import { todayAU } from "@/lib/dates";
 
@@ -222,7 +222,28 @@ export default function PurchaseOrderEditor({
   }
 
   function updateLine(idx: number, patch: Partial<Line>) {
+    // A product that isn't sold in multis can never hold a received multi count.
+    if (patch.part_id !== undefined && !unitsOf(patch.part_id ? partById[patch.part_id] : undefined).hasBulk) patch = { ...patch, received_multi: 0 };
     setLineItems((prev) => prev.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
+  }
+
+  /** Fill Received from Ordered on every line: whole multis first, the rest loose (multi products only). */
+  function receiveAsOrdered() {
+    const hasEntries = lineItems.some((l) => (Number(l.received_multi) || 0) || (Number(l.received_pks) || 0));
+    if (hasEntries && !confirm("Replace the received quantities already entered with the ordered quantities?")) return;
+    setLineItems((prev) =>
+      prev.map((l) => {
+        if (!l.part_id) return l;
+        const sp = splitPacks(partById[l.part_id], Number(l.qty_pks) || 0);
+        return { ...l, received_multi: sp.multi, received_pks: sp.pks };
+      })
+    );
+  }
+
+  /** Received total in single units, or null when nothing has been entered yet. */
+  function receivedTotal(l: Line): number | null {
+    if (!(Number(l.received_multi) || 0) && !(Number(l.received_pks) || 0)) return null;
+    return packsOf(l.part_id ? partById[l.part_id] : undefined, l.received_multi, l.received_pks);
   }
 
   function removeLine(idx: number) {
@@ -398,19 +419,30 @@ export default function PurchaseOrderEditor({
 
   async function applyReceivedStock() {
     if (!purchaseOrder) return;
-    if (
-      !confirm(
-        "This adds the Received multi/pks quantities below into Inventory stock on hand, and marks this purchase order as Received. Only do this once the goods have actually arrived. Continue?"
-      )
-    )
-      return;
+    // Flag lines where what was received doesn't match what was ordered, before anything touches stock.
+    const diffs: string[] = [];
+    for (const l of lineItems) {
+      if (!l.part_id) continue;
+      const part = partById[l.part_id];
+      const ordered = Number(l.qty_pks) || 0;
+      const got = receivedTotal(l) ?? 0;
+      if (got !== ordered) {
+        const u = unitsOf(part);
+        diffs.push(`• ${part?.code || part?.name || "Item"}: ordered ${ordered} ${plural(u.one, ordered)}, received ${got} ${plural(u.one, got)}`);
+      }
+    }
+    const msg =
+      "This adds the Received quantities below into Inventory stock on hand, and marks this purchase order as Received. Only do this once the goods have actually arrived." +
+      (diffs.length ? `\n\nThese lines don't match what was ordered:\n${diffs.join("\n")}\n\nApply anyway?` : "\n\nContinue?");
+    if (!confirm(msg)) return;
 
     setApplying(true);
     for (const l of lineItems) {
       if (!l.part_id) continue;
       const part = partById[l.part_id];
       if (!part) continue;
-      const receivedMulti = Number(l.received_multi) || 0;
+      // Multis only count on products sold in multis; anything else is ignored rather than added as hidden stock.
+      const receivedMulti = unitsOf(part).hasBulk ? Number(l.received_multi) || 0 : 0;
       const receivedPks = Number(l.received_pks) || 0;
       if (receivedMulti === 0 && receivedPks === 0) continue;
 
@@ -727,14 +759,21 @@ export default function PurchaseOrderEditor({
       <div className="mt-6">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold">Line items</h2>
-          <button onClick={addLine} className="text-sm text-accent hover:underline">
-            + Add line
-          </button>
+          <div className="flex items-center gap-4">
+            {!isNew && !siteDelivery && purchaseOrder!.status !== "Received" && lineItems.some((l) => l.part_id) && (
+              <button onClick={receiveAsOrdered} className="rounded-lg border border-[var(--border)] px-3 py-1 text-sm font-medium hover:border-accent">
+                Receive as ordered
+              </button>
+            )}
+            <button onClick={addLine} className="text-sm text-accent hover:underline">
+              + Add line
+            </button>
+          </div>
         </div>
 
         <p className="mt-1 text-xs text-[var(--muted)]">
-          You order by the pack. When stock arrives, split what actually turned up between full
-          multi-packs and loose packs — matching how stock is counted in Inventory.
+          You order by the pack. When stock arrives, press Receive as ordered and change only the lines that came in short or over.
+          Received multis can only be entered for products sold in multis.
         </p>
 
         <div className="mt-3 overflow-x-auto rounded-xl border border-[var(--border)]">
@@ -756,7 +795,7 @@ export default function PurchaseOrderEditor({
             </thead>
             <tbody>
               {lineItems.map((l, idx) => (
-                <tr key={idx} className="border-t border-[var(--border)]">
+                <tr key={idx} className={`border-t border-[var(--border)] ${!siteDelivery && receivedTotal(l) !== null && receivedTotal(l) !== (Number(l.qty_pks) || 0) ? "bg-amber-50" : ""}`}>
                   <td className="px-3 py-2 text-[var(--muted)]">{(l.part_id && partById[l.part_id]?.code) || "—"}</td>
                   <td className="px-3 py-2">
                     <select
@@ -852,13 +891,17 @@ export default function PurchaseOrderEditor({
                   </td>
                   <td className="px-3 py-2 text-right font-medium">{fmtCurrency(lineTotal(l))}</td>
                   {!siteDelivery && <td className="px-3 py-2">
-                    <input
-                      type="number"
-                      step="1"
-                      className="w-full rounded-lg border border-[var(--border)] px-2 py-1.5 text-right"
-                      value={l.received_multi}
-                      onChange={(e) => updateLine(idx, { received_multi: Math.round(Number(e.target.value)) })}
-                    />
+                    {l.part_id && unitsOf(partById[l.part_id]).hasBulk ? (
+                      <input
+                        type="number"
+                        step="1"
+                        className="w-full rounded-lg border border-[var(--border)] px-2 py-1.5 text-right"
+                        value={l.received_multi}
+                        onChange={(e) => updateLine(idx, { received_multi: Math.round(Number(e.target.value)) })}
+                      />
+                    ) : (
+                      <div className="rounded-lg bg-[#f2f0ec] px-2 py-1.5 text-right text-[var(--muted)]" title="This product isn't sold in multis">–</div>
+                    )}
                   </td>}
                   {!siteDelivery && <td className="px-3 py-2">
                     <input
@@ -868,6 +911,12 @@ export default function PurchaseOrderEditor({
                       value={l.received_pks}
                       onChange={(e) => updateLine(idx, { received_pks: Math.round(Number(e.target.value)) })}
                     />
+                    {(() => {
+                      const got = receivedTotal(l);
+                      const ordered = Number(l.qty_pks) || 0;
+                      if (got === null || got === ordered) return null;
+                      return <span className="mt-0.5 block text-right text-xs font-medium text-amber-700">{got > ordered ? `+${got - ordered} over` : `${ordered - got} short`}</span>;
+                    })()}
                   </td>}
                   <td className="px-3 py-2 text-right">
                     <button onClick={() => removeLine(idx)} className="text-[var(--muted)] hover:underline">

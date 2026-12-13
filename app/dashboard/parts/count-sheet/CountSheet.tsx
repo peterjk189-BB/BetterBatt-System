@@ -2,6 +2,10 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { unitsOf } from "@/lib/units";
+
+// Poly products were never counted in multis on this sheet, whatever their pack-per-multi says.
+const usesMulti = (p: { name: string; pack_per_multi: number; multi_unit?: string | null }) => unitsOf(p).hasBulk && !/\bpoly/i.test(p.name);
 
 type Part = {
   id: string;
@@ -9,6 +13,7 @@ type Part = {
   name: string;
   supplier_id: string | null;
   pack_per_multi: number;
+  multi_unit?: string | null;
   multi: number;
   pks: number;
   stock_on_hand: number;
@@ -87,9 +92,10 @@ export default function CountSheet({ parts, suppliers }: { parts: Part[]; suppli
                   <tr key={p.id} style={{ breakInside: "avoid" }}>
                     <td className="border border-[#c9c5bb] px-2 py-2 font-mono text-[11px]">{p.code}</td>
                     <td className="border border-[#c9c5bb] px-2 py-2">{p.name}</td>
-                    <td className="border border-[#c9c5bb] px-1 py-2 text-center">{/\bpoly/i.test(p.name) ? "—" : p.pack_per_multi || ""}</td>
+                    <td className="border border-[#c9c5bb] px-1 py-2 text-center">{usesMulti(p) ? p.pack_per_multi : "—"}</td>
                     {showSystem && <td className="border border-[#c9c5bb] px-1 py-2 text-center">{Number(p.stock_on_hand)}</td>}
-                    <td className="border border-[#c9c5bb] px-1 py-2"></td>
+                    {/* Products not sold in multis get a shaded Multi box so nothing is written there. */}
+                    <td className="border border-[#c9c5bb] px-1 py-2 text-center text-[#9a968d]" style={usesMulti(p) ? undefined : ({ background: "#e4e1da", WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" } as React.CSSProperties)}>{usesMulti(p) ? "" : "—"}</td>
                     <td className="border border-[#c9c5bb] px-1 py-2"></td>
                     <td className="border border-[#c9c5bb] px-2 py-2"></td>
                   </tr>
