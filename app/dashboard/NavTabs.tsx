@@ -4,8 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import TabIcon from "@/lib/TabIcon";
+import { useBadges } from "./useBadges";
+import { CountBadge } from "./Sidebar";
 
-export default function NavTabs({ links }: { links: { key: string; href: string; label: string }[] }) {
+export default function NavTabs({ links, badges: initialBadges = {} }: { links: { key: string; href: string; label: string }[]; badges?: Record<string, number> }) {
+  const badges = useBadges(initialBadges);
   const pathname = usePathname();
   const [pending, setPending] = useState<string | null>(null);
   useEffect(() => setPending(null), [pathname]);
@@ -28,6 +31,7 @@ export default function NavTabs({ links }: { links: { key: string; href: string;
           >
             <TabIcon tabKey={l.key} size={20} className="shrink-0" />
             {l.label}
+            <CountBadge n={badges[l.key] || 0} label="waiting" />
           </Link>
         );
       })}
