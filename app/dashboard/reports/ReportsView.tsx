@@ -347,17 +347,32 @@ function QuotesReport({ projects, projectLines }: { projects: Project[]; project
 
   const { total, byPeriod, byType, monthly } = useMemo(() => {
     const total = blank();
-    const inScope = projects.filter((p) => (includeArchived || !p.archived) && inRange((p.entry_date || "").slice(0, 10), range.start, range.end));
+    // A quote and its revisions (Q1125, Q1125-A, Q1125-B) count as ONE quote: the latest version's outcome and value,
+    // dated when the first version was created (a revision gets a new entry date, which would move it to another week).
+    const families = new Map<number, Project[]>();
+    for (const p of projects) {
+      if (!families.has(p.quote_number)) families.set(p.quote_number, []);
+      families.get(p.quote_number)!.push(p);
+    }
+    const counted: { p: Project; date: string; versions: number }[] = [];
+    families.forEach((fam) => {
+      const byLetter = [...fam].sort((a, b) => (a.revision_letter || "").localeCompare(b.revision_letter || ""));
+      const live = byLetter.filter((v) => v.outcome !== "Superseded");
+      const current = (live.length ? live : byLetter)[(live.length ? live : byLetter).length - 1];
+      const date = fam.map((v) => (v.entry_date || "").slice(0, 10)).filter(Boolean).sort()[0] || "";
+      counted.push({ p: current, date, versions: fam.length });
+    });
+    const inScope = counted.filter((c) => (includeArchived || !c.p.archived) && inRange(c.date, range.start, range.end));
     // Weekly rows for ranges up to ~4 months, otherwise monthly.
-    const dates = inScope.map((p) => (p.entry_date || "").slice(0, 10)).sort();
+    const dates = inScope.map((c) => c.date).sort();
     const span = range.start && range.end ? (new Date(range.end).getTime() - new Date(range.start).getTime()) / 86400000 : dates.length ? (new Date(dates[dates.length - 1]).getTime() - new Date(dates[0]).getTime()) / 86400000 : 0;
     const monthly = span > 125;
-    const periods = new Map<string, { key: string; label: string; t: Tally; items: { p: Project; value: number }[] }>();
+    const periods = new Map<string, { key: string; label: string; t: Tally; items: { p: Project; value: number; date: string; versions: number }[] }>();
     const types = new Map<string, Tally>();
-    for (const p of inScope) {
+    for (const { p, date, versions } of inScope) {
       const value = computeProjectValueEx(p, linesByProject.get(p.id) || []);
       add(total, p.outcome, value);
-      const d = new Date((p.entry_date || "").slice(0, 10) + "T00:00:00");
+      const d = new Date(date + "T00:00:00");
       let key: string;
       let label: string;
       if (monthly) {
@@ -370,7 +385,7 @@ function QuotesReport({ projects, projectLines }: { projects: Project[]; project
       }
       if (!periods.has(key)) periods.set(key, { key, label, t: blank(), items: [] });
       add(periods.get(key)!.t, p.outcome, value);
-      periods.get(key)!.items.push({ p, value });
+      periods.get(key)!.items.push({ p, value, date, versions });
       const jt = p.job_type || "Unknown";
       if (!types.has(jt)) types.set(jt, blank());
       add(types.get(jt)!, p.outcome, value);
@@ -382,7 +397,7 @@ function QuotesReport({ projects, projectLines }: { projects: Project[]; project
         .sort((a, b) => (a[0] < b[0] ? 1 : -1))
         .map(([, v]) => ({
           ...v,
-          items: v.items.sort((a, b) => (a.p.entry_date < b.p.entry_date ? -1 : a.p.entry_date > b.p.entry_date ? 1 : a.p.quote_number - b.p.quote_number)),
+          items: v.items.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.p.quote_number - b.p.quote_number)),
         })),
       byType: Array.from(types.entries()).sort((a, b) => b[1].value - a[1].value),
     };
@@ -440,7 +455,7 @@ function QuotesReport({ projects, projectLines }: { projects: Project[]; project
     <div>
       <p className="mt-1 text-sm text-[var(--muted)]">
         Quotes by the date they were created, with how many were won (Accepted), lost, or are still open, and their value (ex GST, the same figure as the quote page and the Sales Report).
-        Win rate = won ÷ (won + lost), so open and cancelled quotes don&apos;t count against you.
+        Win rate = won ÷ (won + lost), so open and cancelled quotes don&apos;t count against you. A revised quote (Q1125, Q1125-A…) counts once, using the latest version, in the week it was first quoted.
       </p>
       <div className="mt-4 flex flex-wrap items-center gap-2">
         {btn("week", "This week")}
@@ -549,7 +564,7 @@ const OUTCOME_STYLE: Record<string, string> = {
 };
 
 /** The quotes behind one week / month row of the win/loss table. */
-function QuoteListForPeriod({ items }: { items: { p: Project; value: number }[] }) {
+function QuoteListForPeriod({ items }: { items: { p: Project; value: number; date: string; versions: number }[] }) {
   const shownOutcome = (o: string) => (o === "Accepted" || o === "Complete" ? "Won" : o);
   return (
     <div className="overflow-x-auto rounded-lg border border-[var(--border)] bg-[var(--surface)]">
@@ -566,7 +581,7 @@ function QuoteListForPeriod({ items }: { items: { p: Project; value: number }[] 
           </tr>
         </thead>
         <tbody>
-          {items.map(({ p, value }) => {
+          {items.map(({ p, value, date, versions }) => {
             const o = shownOutcome(p.outcome);
             return (
               <tr key={p.id} className="border-t border-[var(--border)]">
@@ -575,8 +590,9 @@ function QuoteListForPeriod({ items }: { items: { p: Project; value: number }[] 
                     Q{p.quote_number}
                     {p.revision_letter ? `-${p.revision_letter}` : ""}
                   </a>
+                  {versions > 1 && <div className="text-xs text-[var(--muted)]">{versions} versions, counted once</div>}
                 </td>
-                <td className="px-3 py-1.5 whitespace-nowrap">{new Date(p.entry_date.slice(0, 10) + "T00:00:00").toLocaleDateString("en-AU")}</td>
+                <td className="px-3 py-1.5 whitespace-nowrap">{new Date(date + "T00:00:00").toLocaleDateString("en-AU")}</td>
                 <td className="px-3 py-1.5">{p.customers?.name || p.contact_name || "—"}</td>
                 <td className="px-3 py-1.5">{siteAddress(p) || "—"}</td>
                 <td className="px-3 py-1.5 whitespace-nowrap">{p.job_type || "—"}</td>
