@@ -1,7 +1,7 @@
-// Operations > To allocate: accepted quotes waiting for a work order (install) or a picking slip (supply only).
+// Operations > To allocate: accepted install quotes waiting for a work order.
 // Worked out live, so the list can't drift from the quotes: a quote shows while it is Accepted and has no
-// work order (a supply only quote's picking slip is its hidden supply order, also a work_orders row).
-// Creating the work order / picking slip takes it off. "On hold until" (migration 0127) parks it until a date,
+// work order. Creating the work order takes it off. Supply only quotes are left out (they go out on a
+// picking slip from the quote, not a work order). "On hold until" (migration 0127) parks it until a date,
 // and "Not needed" hides it for good.
 
 import { todayAU } from "@/lib/dates";
@@ -44,7 +44,7 @@ export function isHeld(p: { alloc_hold_until?: string | null }, today = todayAU(
 }
 
 /**
- * Accepted quotes with no work order / picking slip yet, not marked Not needed, accepted within LOOKBACK_DAYS.
+ * Accepted install quotes (not supply only) with no work order yet, not marked Not needed, accepted within LOOKBACK_DAYS.
  * `select` is the projects columns to read; "*" keeps it working before migration 0127 is run.
  */
 export async function loadUnallocated(supabase: any, select = "*") {
@@ -53,7 +53,8 @@ export async function loadUnallocated(supabase: any, select = "*") {
     .from("projects")
     .select(select)
     .eq("archived", false)
-    .eq("outcome", "Accepted");
+    .eq("outcome", "Accepted")
+    .neq("job_type", "SUPPLY ONLY");
   if (error) return { projects: [] as any[], error: error.message as string };
 
   const recent = ((projects ?? []) as any[]).filter((p) => !p.alloc_dismissed_at && acceptedDateOf(p) >= since);

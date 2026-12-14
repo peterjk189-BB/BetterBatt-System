@@ -10,7 +10,7 @@ import ToAllocateList, { type AllocRow } from "./ToAllocateList";
 
 export const dynamic = "force-dynamic";
 
-/** Operations > To allocate: accepted quotes waiting for a work order or picking slip. Office and admin users only. */
+/** Operations > To allocate: accepted install quotes waiting for a work order. Office and admin users only. */
 export default async function ToAllocatePage() {
   const supabase = await createClient();
   const {
@@ -51,7 +51,6 @@ export default async function ToAllocatePage() {
       customer: p.customers?.name || p.contact_name || "—",
       customerPo: p.customer_po || null,
       site: siteAddress(p) || "—",
-      supplyOnly: p.job_type === "SUPPLY ONLY",
       jobType: p.job_type || "",
       value: Math.round(quoteTotals(p, pl).ex * 100) / 100,
       m2: Math.round(m2),
@@ -67,7 +66,7 @@ export default async function ToAllocatePage() {
     <div>
       <h1 className="text-2xl font-bold">To allocate</h1>
       <p className="mt-1 text-sm text-[var(--muted)]">
-        Accepted quotes waiting for a work order (install) or a picking slip (supply only). A quote leaves this list on its own once one is created.
+        Accepted install quotes waiting for a work order. A quote leaves this list on its own once its work order is created. Supply only quotes aren&apos;t shown.
         Quotes accepted more than {LOOKBACK_DAYS} days ago aren&apos;t shown.
       </p>
       {error && (

@@ -15,7 +15,6 @@ export type AllocRow = {
   customer: string;
   customerPo: string | null;
   site: string;
-  supplyOnly: boolean;
   jobType: string;
   value: number;
   m2: number;
@@ -27,7 +26,6 @@ export type AllocRow = {
 };
 
 type View = "ready" | "hold";
-type TypeFilter = "all" | "install" | "supply";
 
 const money = (n: number) => n.toLocaleString("en-AU", { style: "currency", currency: "AUD" });
 const dmy = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "—");
@@ -36,7 +34,6 @@ const pill = (active: boolean) =>
     active ? "border-[#201f1c] bg-[#201f1c] text-white" : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:border-accent hover:text-[var(--text)]"
   }`;
 const btnPrimary = "rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50 whitespace-nowrap";
-const btnSupply = "rounded-lg bg-[#0f766e] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50 whitespace-nowrap";
 const btnPlain = "rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs font-medium hover:border-accent disabled:opacity-50 whitespace-nowrap";
 
 function WaitChip({ days }: { days: number }) {
@@ -50,7 +47,6 @@ export default function ToAllocateList({ rows: initialRows, today, holdReady, us
   const supabase = createClient();
   const [rows, setRows] = useState(initialRows);
   const [view, setView] = useState<View>("ready");
-  const [type, setType] = useState<TypeFilter>("all");
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [holding, setHolding] = useState<AllocRow | null>(null);
@@ -61,10 +57,9 @@ export default function ToAllocateList({ rows: initialRows, today, holdReady, us
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
     return (view === "ready" ? ready : held)
-      .filter((r) => (type === "all" ? true : type === "supply" ? r.supplyOnly : !r.supplyOnly))
       .filter((r) => !q || [r.label, r.customer, r.site, r.customerPo || ""].some((s) => s.toLowerCase().includes(q)))
       .sort((a, b) => (view === "ready" ? b.waiting - a.waiting : String(a.holdUntil).localeCompare(String(b.holdUntil))));
-  }, [rows, view, type, search, today]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rows, view, search, today]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const readyValue = ready.reduce((a, r) => a + r.value, 0);
   const readyM2 = ready.reduce((a, r) => a + r.m2, 0);
@@ -77,21 +72,6 @@ export default function ToAllocateList({ rows: initialRows, today, holdReady, us
     router.refresh();
   }
 
-  async function openPickingSlip(r: AllocRow) {
-    setBusy(r.id);
-    try {
-      const res = await fetch("/api/quotes/supply-order", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ project_id: r.id }) });
-      const j = await res.json().catch(() => ({}));
-      if (!res.ok || !j.work_order_id) {
-        alert(j.error || "Couldn't open the picking slip.");
-        return;
-      }
-      refreshBadges();
-      router.push(`/dashboard/work-orders/${j.work_order_id}/picking-slip`);
-    } finally {
-      setBusy(null);
-    }
-  }
 
   async function setReadyNow(r: AllocRow) {
     setBusy(r.id);
@@ -140,16 +120,6 @@ export default function ToAllocateList({ rows: initialRows, today, holdReady, us
           <button type="button" className={pill(view === "hold")} onClick={() => setView("hold")}>
             On hold ({held.length})
           </button>
-          <span className="mx-1 w-px self-stretch bg-[var(--border)]" aria-hidden="true" />
-          <button type="button" className={pill(type === "all")} onClick={() => setType("all")}>
-            All types
-          </button>
-          <button type="button" className={pill(type === "install")} onClick={() => setType("install")}>
-            Install
-          </button>
-          <button type="button" className={pill(type === "supply")} onClick={() => setType("supply")}>
-            Supply only
-          </button>
         </div>
         <label className="flex flex-col gap-1 text-xs text-[var(--muted)]">
           Search
@@ -166,7 +136,7 @@ export default function ToAllocateList({ rows: initialRows, today, holdReady, us
       <div className="mt-4 overflow-x-auto rounded-xl border border-[var(--border)] bg-[var(--surface)]">
         {shown.length === 0 ? (
           <p className="px-5 py-8 text-center text-sm text-[var(--muted)]">
-            {view === "ready" ? "Nothing waiting. Every accepted quote has a work order or picking slip." : "Nothing on hold."}
+            {view === "ready" ? "Nothing waiting. Every accepted install quote has a work order." : "Nothing on hold."}
           </p>
         ) : view === "ready" ? (
           <table className="w-full min-w-[1020px] text-sm">
@@ -175,7 +145,6 @@ export default function ToAllocateList({ rows: initialRows, today, holdReady, us
                 <th className="px-3 py-2.5 font-medium">Quote</th>
                 <th className="px-3 py-2.5 font-medium">Customer</th>
                 <th className="px-3 py-2.5 font-medium">Site address</th>
-                <th className="px-3 py-2.5 font-medium">Type</th>
                 <th className="px-3 py-2.5 text-right font-medium">Value ex GST</th>
                 <th className="px-3 py-2.5 text-right font-medium">m²</th>
                 <th className="px-3 py-2.5 font-medium">Accepted</th>
@@ -194,7 +163,6 @@ export default function ToAllocateList({ rows: initialRows, today, holdReady, us
                   </td>
                   <td className="px-3 py-2.5">{r.customer}</td>
                   <td className="px-3 py-2.5">{r.site}</td>
-                  <td className="px-3 py-2.5 whitespace-nowrap">{r.supplyOnly ? "Supply only" : "Install"}</td>
                   <td className="px-3 py-2.5 text-right tabular-nums">{money(r.value)}</td>
                   <td className="px-3 py-2.5 text-right tabular-nums">{r.m2.toLocaleString("en-AU")}</td>
                   <td className="px-3 py-2.5 whitespace-nowrap">{dmy(r.accepted)}</td>
@@ -203,15 +171,9 @@ export default function ToAllocateList({ rows: initialRows, today, holdReady, us
                   </td>
                   <td className="px-3 py-2.5">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {r.supplyOnly ? (
-                        <button type="button" className={btnSupply} disabled={busy === r.id} onClick={() => openPickingSlip(r)}>
-                          {busy === r.id ? "Opening…" : "Create picking slip"}
-                        </button>
-                      ) : (
-                        <Link href={`/dashboard/work-orders/new?project_id=${r.id}`} className={btnPrimary}>
+                      <Link href={`/dashboard/work-orders/new?project_id=${r.id}`} className={btnPrimary}>
                           Create work order
                         </Link>
-                      )}
                       {holdReady && (
                         <>
                           <button type="button" className={btnPlain} disabled={busy === r.id} onClick={() => setHolding(r)}>
@@ -234,7 +196,7 @@ export default function ToAllocateList({ rows: initialRows, today, holdReady, us
             </tbody>
             <tfoot>
               <tr className="border-t border-[var(--border)] font-semibold">
-                <td className="px-3 py-2.5" colSpan={4}>
+                <td className="px-3 py-2.5" colSpan={3}>
                   {shown.length} {shown.length === 1 ? "quote" : "quotes"}
                 </td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{money(shown.reduce((a, r) => a + r.value, 0))}</td>
@@ -262,7 +224,7 @@ export default function ToAllocateList({ rows: initialRows, today, holdReady, us
                     <Link href={`/dashboard/quotes/${r.id}`} className="font-semibold text-accent hover:underline">
                       {r.label}
                     </Link>
-                    <div className="text-xs text-[var(--muted)]">{r.supplyOnly ? "Supply only" : "Install"} · {money(r.value)}</div>
+                    <div className="text-xs text-[var(--muted)]">{money(r.value)}</div>
                   </td>
                   <td className="px-3 py-2.5">{r.customer}</td>
                   <td className="px-3 py-2.5">{r.site}</td>

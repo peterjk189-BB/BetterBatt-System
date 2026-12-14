@@ -16,7 +16,7 @@ export const ALL_TABS = [
     key: "to-allocate",
     href: "/dashboard/to-allocate",
     label: "To allocate",
-    desc: "Accepted quotes waiting for a work order or picking slip",
+    desc: "Accepted install quotes waiting for a work order",
     adminOnly: false,
     group: "Operations",
   },
