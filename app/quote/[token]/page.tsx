@@ -41,7 +41,7 @@ export default async function PublicQuotePage({ params }: { params: { token: str
   const [{ data: lines }, { data: settings }] = await Promise.all([
     admin
       .from("project_lines")
-      .select("*, parts(name, coverage_m2, supply_charge_per_pack, price_retail, price_trade, price_regency, supply_install_rate_per_m2)")
+      .select("*, parts(name, coverage_m2, pack_unit, supply_charge_per_pack, price_retail, price_trade, price_regency, supply_install_rate_per_m2)")
       .eq("project_id", project.id)
       .order("sort_order"),
     admin.from("company_settings").select("terms_and_conditions").eq("id", true).single(),

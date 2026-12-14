@@ -120,6 +120,16 @@ export default function PublicQuoteView({
   const pickedSub = optionData.filter((o) => picked.includes(o.key)).reduce((a, o) => a + o.sub, 0);
   const payable = total + pickedSub * 1.1;
 
+  // Supply only lines entered by quantity (migration 0128) show "12 packs" / "4 rolls"; everything else shows m².
+  const qtyText = (l: (typeof computed)[number]) => {
+    const n = Number(l.packs) || 0;
+    if (isSupplyOnly && (l as any).qty_packs != null && n > 0) {
+      const u = String((l as any).parts?.pack_unit || "pack").trim().toLowerCase();
+      return `${n} ${n === 1 ? u : u.endsWith("s") ? u : u === "box" ? "boxes" : u + "s"}`;
+    }
+    return `${l.qty_m2} m²`;
+  };
+
   const renderRows = (list: typeof computed) =>
     list.map((l, i) => (
       <tr key={i} className="border-b border-gray-300 align-top">
@@ -128,7 +138,7 @@ export default function PublicQuoteView({
           {l.note && <div className="mt-0.5 text-xs italic text-[#6b6862] sm:hidden">{l.note}</div>}
         </td>
         {hasNotes && <td className="hidden px-2.5 py-1.5 text-xs italic text-[#6b6862] sm:table-cell">{l.note}</td>}
-        {project.show_qty_on_quote && <td className="px-2.5 py-1.5 text-right">{l.isDelivery ? l.qty_m2 : `${l.qty_m2} m²`}</td>}
+        {project.show_qty_on_quote && <td className="px-2.5 py-1.5 text-right">{l.isDelivery ? l.qty_m2 : qtyText(l)}</td>}
         {showPrices && <td className="px-2.5 py-1.5 text-right font-medium">{l.isDelivery ? "" : fmtCurrency(l.charge)}</td>}
       </tr>
     ));
