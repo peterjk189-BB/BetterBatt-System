@@ -13,6 +13,7 @@ import ThemeToggle from "./ThemeToggle";
 import AccessGuard from "./AccessGuard";
 import PreviewBar from "./PreviewBar";
 import QuickEnquiry from "./crm/QuickEnquiry";
+import { countToAllocate } from "@/lib/toAllocate";
 
 export default async function DashboardLayout({
   children,
@@ -55,6 +56,10 @@ export default async function DashboardLayout({
   allowedHrefs.push("/dashboard/alerts");
   const hasAnyTab = myTabs.length > 0;
 
+  // Red count on tabs, like unread email. To allocate: accepted quotes with no work order / picking slip, not on hold.
+  const badges: Record<string, number> = {};
+  if (myTabs.includes("to-allocate")) badges["to-allocate"] = await countToAllocate(supabase);
+
   let previewOptions: { id: string; label: string }[] = [];
   let contractorOptions: { id: string; label: string }[] = [];
   if (isAdmin) {
@@ -92,12 +97,12 @@ export default async function DashboardLayout({
         </div>
         {hasAnyTab && (
           <div className="w-full px-6 pb-3 sm:hidden">
-            <NavTabs links={navLinks} />
+            <NavTabs links={navLinks} badges={badges} />
           </div>
         )}
       </header>
       <div className="flex w-full items-start">
-        {hasAnyTab && <Sidebar links={navLinks} />}
+        {hasAnyTab && <Sidebar links={navLinks} badges={badges} />}
         <main className="min-w-0 flex-1 px-6 py-8">
           <AccessGuard allowedHrefs={allowedHrefs} />
           <SelectNumberOnFocus />

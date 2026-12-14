@@ -29,6 +29,7 @@ const GLYPHS: Record<string, string> = {
 
 const COLORS: Record<string, [string, string]> = {
   "calendar": ["#ff6b5f", "#e0352b"],
+  "to-allocate": ["#ff8f6b", "#e0452b"],
   "crm": ["#4cd964", "#1fa84a"],
   "site-visits": ["#5ac8fa", "#1d8fe0"],
   "quotes": ["#ffb340", "#f0830a"],
@@ -56,7 +57,7 @@ const COLORS: Record<string, [string, string]> = {
 export default function TabIcon({ tabKey, size = 24, className }: { tabKey: string; color?: string; className?: string; size?: number }) {
   const uid = useId();
   // Tabs that share another tab's glyph (different tile colour).
-  const glyph = GLYPHS[tabKey] ?? GLYPHS[({ "sales-report": "reports", "company-documents": "swms" } as Record<string, string>)[tabKey]];
+  const glyph = GLYPHS[tabKey] ?? GLYPHS[({ "sales-report": "reports", "company-documents": "swms", "to-allocate": "work-orders" } as Record<string, string>)[tabKey]];
   if (!glyph) return null;
   const [top, bottom] = COLORS[tabKey] ?? ["#9aa3b2", "#5c6678"];
   const id = `ti-${tabKey}-${uid.replace(/[^a-zA-Z0-9]/g, "")}`;
