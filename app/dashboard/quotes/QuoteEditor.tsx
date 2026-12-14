@@ -44,7 +44,22 @@ type Part = {
   supply_install_rate_per_m2: number;
   is_stock_item: boolean;
   supplier_id?: string | null;
+  /** What one pack is called: pack, roll, box (migration 0076). */
+  pack_unit?: string | null;
 };
+
+/** m² to save for a line entered by quantity: packs x coverage, rounded DOWN to the cent, so every
+ *  ceil(m² / coverage) in the system (work orders, picking slips, invoices, reports) gives back exactly the packs typed. */
+function m2FromPacks(packs: number, coverage: number) {
+  if (!(packs > 0) || !(coverage > 0)) return 0;
+  return Math.max(0, Math.floor(packs * coverage * 100 - 1e-6) / 100);
+}
+
+function unitLabel(unit: string | null | undefined, n: number) {
+  const u = (unit || "pack").trim().toLowerCase();
+  if (n === 1) return u;
+  return u.endsWith("s") ? u : u === "box" ? "boxes" : `${u}s`;
+}
 
 type Project = {
   id: string;
@@ -96,6 +111,8 @@ type Line = {
   id?: string;
   part_id: string | null;
   qty_m2: number;
+  /** Supply only (migration 0128): packs typed when the line is entered by quantity; null = entered by m². */
+  qty_packs?: number | null;
   note: string | null;
   sort_order: number;
   option_key?: string | null;
@@ -207,6 +224,20 @@ export default function QuoteEditor({
   const supabase = createClient();
   const router = useRouter();
   const partById = useMemo(() => Object.fromEntries(parts.map((p) => [p.id, p])), [parts]);
+
+  // Supply only lines can be entered by quantity once migration 0128 adds project_lines.qty_packs.
+  const [qtyColOk, setQtyColOk] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    createClient()
+      .from("project_lines")
+      .select("qty_packs")
+      .limit(1)
+      .then(({ error }) => alive && setQtyColOk(!error));
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   // Supplier buttons above the line items: pick a supplier to shorten the product list (most quotes use Fletchers).
   const [supplierNames, setSupplierNames] = useState<Record<string, string>>({});
@@ -504,7 +535,34 @@ export default function QuoteEditor({
   }
 
   function addLine(key: string | null = null) {
-    setLineItems((prev) => [...prev, { part_id: "", qty_m2: 0, note: "", sort_order: prev.length, ...(key ? { option_key: key } : {}) }]);
+    // Supply only lines start in Qty (packs / rolls); supply & install stays m².
+    const byQty = form.job_type === "SUPPLY ONLY" && qtyColOk;
+    setLineItems((prev) => [...prev, { part_id: "", qty_m2: 0, note: "", sort_order: prev.length, ...(byQty ? { qty_packs: 0 } : {}), ...(key ? { option_key: key } : {}) }]);
+  }
+
+  /** Product changed: a line entered by quantity keeps its packs and works out m² for the new product's coverage. */
+  function pickPart(idx: number, id: string) {
+    setLineItems((prev) =>
+      prev.map((l, i) => {
+        if (i !== idx) return l;
+        const next: Line = { ...l, part_id: id };
+        if (l.qty_packs != null) next.qty_m2 = m2FromPacks(Number(l.qty_packs) || 0, Number(partById[id]?.coverage_m2) || 0);
+        return next;
+      })
+    );
+  }
+
+  /** Switch one line between entering a quantity (packs / rolls) and entering m². */
+  function setLineMode(idx: number, mode: "qty" | "m2") {
+    setLineItems((prev) =>
+      prev.map((l, i) => {
+        if (i !== idx) return l;
+        const cov = Number(partById[l.part_id || ""]?.coverage_m2) || 0;
+        if (mode === "m2") return { ...l, qty_packs: null };
+        const packs = cov > 0 ? Math.ceil((Number(l.qty_m2) || 0) / cov - 1e-9) : 0;
+        return { ...l, qty_packs: packs, qty_m2: m2FromPacks(packs, cov) };
+      })
+    );
   }
 
   function removeLine(idx: number) {
@@ -833,6 +891,15 @@ export default function QuoteEditor({
         project_id: projectId,
         part_id: l.part_id,
         qty_m2: Number(l.qty_m2) || 0,
+        // Only sent once migration 0128 is run, so quotes still save before it.
+        ...(qtyColOk
+          ? {
+              qty_packs:
+                form.job_type === "SUPPLY ONLY" && l.qty_packs != null && Number(partById[l.part_id || ""]?.coverage_m2) > 0
+                  ? Math.max(0, Math.round(Number(l.qty_packs) || 0))
+                  : null,
+            }
+          : {}),
         note: l.note || null,
         sort_order: idx,
         ...(l.option_key ? { option_key: l.option_key } : {}),
@@ -1154,7 +1221,7 @@ export default function QuoteEditor({
             <thead className="bg-[#f2f0ec] text-left text-xs uppercase text-[var(--muted)]">
               <tr>
                 <th className="px-3 py-2">Product</th>
-                <th className="px-3 py-2">Qty (m²)</th>
+                <th className="px-3 py-2">{isSupplyOnly && qtyColOk ? "Quantity" : "Qty (m²)"}</th>
                 <th className="px-3 py-2">Packs</th>
                 <th className="px-3 py-2 text-right">Price</th>
                 <th className="px-3 py-2">Note</th>
@@ -1200,7 +1267,7 @@ export default function QuoteEditor({
                           className="w-[26rem]"
                           parts={parts.filter((p) => !supplierPick || p.supplier_id === supplierPick || p.id === l.part_id)}
                           value={l.part_id || null}
-                          onChange={(id) => updateLine(idx, { part_id: id || "" })}
+                          onChange={(id) => pickPart(idx, id || "")}
                           placeholder="Select product — type to search…"
                         />
                         {contractOn && l._std && (
@@ -1212,13 +1279,68 @@ export default function QuoteEditor({
                     )}
                   </td>
                   <td className="px-3 py-2">
-                    <input
-                      type="number"
-                      step="0.01"
-                      className="w-24 rounded-lg border border-[var(--border)] px-2 py-1.5"
-                      value={l.qty_m2}
-                      onChange={(e) => updateLine(idx, { qty_m2: Number(e.target.value) })}
-                    />
+                    {(() => {
+                      const part = partById[l.part_id || ""];
+                      const cov = Number(part?.coverage_m2) || 0;
+                      const canQty = isSupplyOnly && qtyColOk && cov > 0;
+                      // Qty when chosen, or by default on a new empty line (undefined = never set; null = m² chosen / older line).
+                      const byQty = canQty && (l.qty_packs != null || (l.qty_packs === undefined && !(Number(l.qty_m2) > 0)));
+                      return (
+                        <div className="w-32">
+                          {canQty && (
+                            <div className="mb-1 inline-flex overflow-hidden rounded-md border border-[var(--border)] text-[11px]" role="group" aria-label="Enter by">
+                              <button
+                                type="button"
+                                onClick={() => setLineMode(idx, "qty")}
+                                aria-pressed={byQty}
+                                className={`px-2 py-0.5 ${byQty ? "bg-accent font-semibold text-white" : "text-[var(--muted)]"}`}
+                              >
+                                Qty
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setLineMode(idx, "m2")}
+                                aria-pressed={!byQty}
+                                className={`px-2 py-0.5 ${!byQty ? "bg-accent font-semibold text-white" : "text-[var(--muted)]"}`}
+                              >
+                                m²
+                              </button>
+                            </div>
+                          )}
+                          {byQty ? (
+                            <>
+                              <div className="flex items-center gap-1.5">
+                                <input
+                                  type="number"
+                                  step="1"
+                                  min="0"
+                                  aria-label={`Number of ${unitLabel(part?.pack_unit, 2)}`}
+                                  className="w-20 rounded-lg border border-[var(--border)] px-2 py-1.5"
+                                  value={l.qty_packs ?? 0}
+                                  onChange={(e) => {
+                                    const n = Math.max(0, Math.round(Number(e.target.value) || 0));
+                                    updateLine(idx, { qty_packs: n, qty_m2: m2FromPacks(n, cov) });
+                                  }}
+                                />
+                                <span className="text-xs text-[var(--muted)]">{unitLabel(part?.pack_unit, Number(l.qty_packs) || 0)}</span>
+                              </div>
+                              <div className="mt-0.5 whitespace-nowrap text-[10px] text-[var(--muted)]">
+                                = {(Number(l.qty_m2) || 0).toLocaleString("en-AU", { maximumFractionDigits: 2 })} m²
+                              </div>
+                            </>
+                          ) : (
+                            <input
+                              type="number"
+                              step="0.01"
+                              aria-label="m²"
+                              className="w-24 rounded-lg border border-[var(--border)] px-2 py-1.5"
+                              value={l.qty_m2}
+                              onChange={(e) => updateLine(idx, { qty_m2: Number(e.target.value) })}
+                            />
+                          )}
+                        </div>
+                      );
+                    })()}
                   </td>
                   <td className="px-3 py-2 font-mono text-[var(--muted)]">
                     {l.packs}
