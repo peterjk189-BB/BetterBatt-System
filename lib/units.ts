@@ -16,6 +16,20 @@ export function unitsOf(part: UnitPart) {
   return { one, bulk: bulkName || "multi", hasBulk, perBulk };
 }
 
+/** Split a pack count into whole multis first, the rest loose (17 packs at 5 per multi = 3 multis + 2 packs). Products without multis stay all loose. */
+export function splitPacks(part: UnitPart, packs: number): { multi: number; pks: number } {
+  const u = unitsOf(part);
+  const n = Math.max(0, Math.round(Number(packs) || 0));
+  if (!u.hasBulk) return { multi: 0, pks: n };
+  return { multi: Math.floor(n / u.perBulk), pks: n % u.perBulk };
+}
+
+/** Total single units for a multi + loose count; multis are ignored on products that don't use them. */
+export function packsOf(part: UnitPart, multi: number, pks: number): number {
+  const u = unitsOf(part);
+  return (u.hasBulk ? (Number(multi) || 0) * u.perBulk : 0) + (Number(pks) || 0);
+}
+
 /** "5 multis + 3 packs" in the product's own units. */
 export function fmtPicked(part: UnitPart, multi: number, pks: number): string {
   const u = unitsOf(part);
