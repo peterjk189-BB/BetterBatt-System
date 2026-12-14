@@ -12,8 +12,10 @@ export type Project = {
   job_type: string;
   outcome: "Open" | "Accepted" | "Complete" | "Lost" | "Cancelled" | "Superseded";
   revision_letter?: string | null;
+  lot_no?: string | null;
   address?: string | null;
   suburb?: string | null;
+  contact_name?: string | null;
   accepted_at?: string | null;
   emailed_at?: string | null;
   entry_date: string;

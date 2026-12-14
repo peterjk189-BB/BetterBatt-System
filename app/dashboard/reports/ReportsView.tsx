@@ -9,7 +9,8 @@ import ContractorScheduleReport from "./ContractorScheduleReport";
 import CertificatesReport, { type CertInspection } from "./CertificatesReport";
 import JobsSwmsReport, { type JobRow, type JobSwms, type JobInspection, type JobLine } from "./JobsSwmsReport";
 import { fuelLevyAmount } from "@/lib/poFuel";
-import { useMemo, useState } from "react";
+import { siteAddress } from "@/lib/siteAddress";
+import { Fragment, useMemo, useState } from "react";
 import { type Project, type ProjectLine, type Preset, toDateOnly, presetRange, inRange, fmtCurrency, fmtNumber, DateFilter, useDateRange, computeProjectValueEx } from "./reportShared";
 import PaymentsReport from "./PaymentsReport";
 import CustomerActivityReport, { type ReportCustomer } from "./CustomerActivityReport";
@@ -313,6 +314,15 @@ function QuotesReport({ projects, projectLines }: { projects: Project[]; project
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
   const [includeArchived, setIncludeArchived] = useState(false);
+  // Week / month rows that are opened to show the quotes in them.
+  const [openRows, setOpenRows] = useState<Set<string>>(new Set());
+  const toggleRow = (key: string) =>
+    setOpenRows((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   const range = quoteRange(preset, customStart, customEnd);
 
   const linesByProject = useMemo(() => {
@@ -342,7 +352,7 @@ function QuotesReport({ projects, projectLines }: { projects: Project[]; project
     const dates = inScope.map((p) => (p.entry_date || "").slice(0, 10)).sort();
     const span = range.start && range.end ? (new Date(range.end).getTime() - new Date(range.start).getTime()) / 86400000 : dates.length ? (new Date(dates[dates.length - 1]).getTime() - new Date(dates[0]).getTime()) / 86400000 : 0;
     const monthly = span > 125;
-    const periods = new Map<string, { label: string; t: Tally }>();
+    const periods = new Map<string, { key: string; label: string; t: Tally; items: { p: Project; value: number }[] }>();
     const types = new Map<string, Tally>();
     for (const p of inScope) {
       const value = computeProjectValueEx(p, linesByProject.get(p.id) || []);
@@ -358,8 +368,9 @@ function QuotesReport({ projects, projectLines }: { projects: Project[]; project
         key = toDateOnly(mon);
         label = "Week of " + mon.toLocaleDateString("en-AU");
       }
-      if (!periods.has(key)) periods.set(key, { label, t: blank() });
+      if (!periods.has(key)) periods.set(key, { key, label, t: blank(), items: [] });
       add(periods.get(key)!.t, p.outcome, value);
+      periods.get(key)!.items.push({ p, value });
       const jt = p.job_type || "Unknown";
       if (!types.has(jt)) types.set(jt, blank());
       add(types.get(jt)!, p.outcome, value);
@@ -367,7 +378,12 @@ function QuotesReport({ projects, projectLines }: { projects: Project[]; project
     return {
       total,
       monthly,
-      byPeriod: Array.from(periods.entries()).sort((a, b) => (a[0] < b[0] ? 1 : -1)).map(([, v]) => v),
+      byPeriod: Array.from(periods.entries())
+        .sort((a, b) => (a[0] < b[0] ? 1 : -1))
+        .map(([, v]) => ({
+          ...v,
+          items: v.items.sort((a, b) => (a.p.entry_date < b.p.entry_date ? -1 : a.p.entry_date > b.p.entry_date ? 1 : a.p.quote_number - b.p.quote_number)),
+        })),
       byType: Array.from(types.entries()).sort((a, b) => b[1].value - a[1].value),
     };
   }, [projects, linesByProject, range.start, range.end, includeArchived]);
@@ -463,12 +479,36 @@ function QuotesReport({ projects, projectLines }: { projects: Project[]; project
         <table className="w-full text-sm">
           {head(monthly ? "Month" : "Week")}
           <tbody>
-            {byPeriod.map((r) => (
-              <tr key={r.label} className="border-t border-[var(--border)]">
-                <td className="px-3 py-2 font-medium">{r.label}</td>
-                {rowCells(r.t)}
-              </tr>
-            ))}
+            {byPeriod.map((r) => {
+              const open = openRows.has(r.key);
+              return (
+                <Fragment key={r.key}>
+                  <tr className={`border-t border-[var(--border)] ${open ? "bg-black/[0.035]" : ""}`}>
+                    <td className="px-3 py-2 font-medium">
+                      <button
+                        type="button"
+                        onClick={() => toggleRow(r.key)}
+                        aria-expanded={open}
+                        className="flex items-center gap-1.5 whitespace-nowrap text-left hover:text-accent"
+                      >
+                        <span aria-hidden="true" className={`inline-block text-xs transition-transform ${open ? "rotate-90" : ""}`}>
+                          ▶
+                        </span>
+                        {r.label}
+                      </button>
+                    </td>
+                    {rowCells(r.t)}
+                  </tr>
+                  {open && (
+                    <tr className="border-t border-[var(--border)] bg-black/[0.035]">
+                      <td colSpan={10} className="px-3 pb-3 pt-1">
+                        <QuoteListForPeriod items={r.items} />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
             {byPeriod.length === 0 && (
               <tr>
                 <td colSpan={10} className="px-4 py-8 text-center text-[var(--muted)]">No quotes in this period.</td>
@@ -494,7 +534,61 @@ function QuotesReport({ projects, projectLines }: { projects: Project[]; project
       </div>
       <p className="mt-2 text-xs text-[var(--muted)]">
         Quotes are grouped by the date they were created, so a quote created last month and accepted this week counts in last month.
+        Click a {monthly ? "month" : "week"} to see who was quoted.
       </p>
+    </div>
+  );
+}
+
+const OUTCOME_STYLE: Record<string, string> = {
+  Won: "bg-[#dcf2e3] text-[#1f6b3a]",
+  Lost: "bg-[#fde2e1] text-[#a1271f]",
+  Open: "bg-[#e6eefc] text-[#1e4fb5]",
+  Cancelled: "bg-[#eceae4] text-[#55524b]",
+  Superseded: "bg-[#eceae4] text-[#55524b]",
+};
+
+/** The quotes behind one week / month row of the win/loss table. */
+function QuoteListForPeriod({ items }: { items: { p: Project; value: number }[] }) {
+  const shownOutcome = (o: string) => (o === "Accepted" || o === "Complete" ? "Won" : o);
+  return (
+    <div className="overflow-x-auto rounded-lg border border-[var(--border)] bg-[var(--surface)]">
+      <table className="w-full text-sm">
+        <thead className="text-left text-xs text-[var(--muted)]">
+          <tr>
+            <th className="px-3 py-1.5 font-medium">Quote</th>
+            <th className="px-3 py-1.5 font-medium">Date</th>
+            <th className="px-3 py-1.5 font-medium">Customer</th>
+            <th className="px-3 py-1.5 font-medium">Site address</th>
+            <th className="px-3 py-1.5 font-medium">Job type</th>
+            <th className="px-3 py-1.5 text-right font-medium">Value</th>
+            <th className="px-3 py-1.5 font-medium">Outcome</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map(({ p, value }) => {
+            const o = shownOutcome(p.outcome);
+            return (
+              <tr key={p.id} className="border-t border-[var(--border)]">
+                <td className="px-3 py-1.5 whitespace-nowrap">
+                  <a href={`/dashboard/quotes/${p.id}`} className="font-medium text-accent hover:underline">
+                    Q{p.quote_number}
+                    {p.revision_letter ? `-${p.revision_letter}` : ""}
+                  </a>
+                </td>
+                <td className="px-3 py-1.5 whitespace-nowrap">{new Date(p.entry_date.slice(0, 10) + "T00:00:00").toLocaleDateString("en-AU")}</td>
+                <td className="px-3 py-1.5">{p.customers?.name || p.contact_name || "—"}</td>
+                <td className="px-3 py-1.5">{siteAddress(p) || "—"}</td>
+                <td className="px-3 py-1.5 whitespace-nowrap">{p.job_type || "—"}</td>
+                <td className="px-3 py-1.5 text-right tabular-nums">{fmtWhole(value)}</td>
+                <td className="px-3 py-1.5">
+                  <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${OUTCOME_STYLE[o] ?? OUTCOME_STYLE.Open}`}>{o}</span>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }
