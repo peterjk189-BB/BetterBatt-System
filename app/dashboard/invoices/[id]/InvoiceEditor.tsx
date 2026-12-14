@@ -60,6 +60,7 @@ export default function InvoiceEditor({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [editBill, setEditBill] = useState(false);
   const [billName, setBillName] = useState("");
+  const [billPick, setBillPick] = useState<{ id: string; name: string } | null>(null);
   const [editCust, setEditCust] = useState(false);
   const [custList, setCustList] = useState<{ id: string; name: string }[]>([]);
   const [custChoice, setCustChoice] = useState("");
@@ -405,6 +406,36 @@ export default function InvoiceEditor({
     );
   }
 
+  async function loadCustomers() {
+    if (custList.length > 0) return;
+    const { data } = await supabase.from("customers").select("id, name").eq("archived", false).order("name");
+    setCustList((data ?? []) as any);
+  }
+
+  function openBillTo() {
+    setBillName((inv as any).bill_to_name || inv.customers?.name || "");
+    setBillPick(null);
+    setEditBill(true);
+    loadCustomers();
+  }
+
+  /** Bill to: a customer picked from the list moves the invoice to that customer; a typed name is for this invoice only. */
+  async function saveBillTo() {
+    const currentId = (inv as any).customer_id ?? "";
+    const typed = billName.trim();
+    const exact = !billPick && typed ? custList.find((c) => c.name.trim().toLowerCase() === typed.toLowerCase()) : null;
+    const pick = billPick ?? exact ?? null;
+    if (pick && pick.id !== currentId) {
+      await save({ customer_id: pick.id, bill_to_name: null } as any, `Customer changed to ${pick.name}.`);
+    } else if (pick && pick.id === currentId) {
+      await save({ bill_to_name: null } as any, "Name on invoice updated.");
+    } else {
+      await save({ bill_to_name: typed || null } as any, "Name on invoice updated.");
+    }
+    setEditBill(false);
+    setBillPick(null);
+  }
+
   async function openEditCustomer() {
     setCustChoice((inv as any).customer_id ?? "");
     setCustName(inv.customers?.name ?? "");
@@ -553,15 +584,49 @@ export default function InvoiceEditor({
           {inv.status !== "Void" && (
             <div className="mt-2">
               {editBill ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <input className={input + " max-w-xs"} value={billName} placeholder={inv.customers?.name || "Name on invoice"} onChange={(e) => setBillName(e.target.value)} />
-                  <button type="button" onClick={async () => { await save({ bill_to_name: billName.trim() || null } as any, "Name on invoice updated."); setEditBill(false); }} className="rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-white">Save name</button>
-                  <button type="button" onClick={() => setEditBill(false)} className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm">Cancel</button>
-                  <span className="w-full text-xs text-[var(--muted)]">Changes the name on this invoice only (screen, PDF and email). Leave empty to use the customer name.</span>
+                <div className="space-y-2">
+                  <div className="relative max-w-sm">
+                    <input
+                      className={input}
+                      value={billName}
+                      autoFocus
+                      placeholder="Start typing a customer, e.g. Website Sales"
+                      onChange={(e) => { setBillName(e.target.value); setBillPick(null); }}
+                      aria-label="Customer or name on this invoice"
+                    />
+                    {!billPick && billName.trim() && (
+                      <ul className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-[var(--border)] bg-[var(--surface)] text-sm shadow-lg">
+                        {custList
+                          .filter((c) => c.name.toLowerCase().includes(billName.trim().toLowerCase()))
+                          .slice(0, 12)
+                          .map((c) => (
+                            <li key={c.id}>
+                              <button type="button" className="block w-full px-3 py-2 text-left hover:bg-black/[0.05]" onClick={() => { setBillPick(c); setBillName(c.name); }}>
+                                {c.name}
+                                {c.id === (inv as any).customer_id && <span className="ml-2 text-xs text-[var(--muted)]">(current customer)</span>}
+                              </button>
+                            </li>
+                          ))}
+                        {custList.length > 0 && !custList.some((c) => c.name.toLowerCase().includes(billName.trim().toLowerCase())) && (
+                          <li className="px-3 py-2 text-xs text-[var(--muted)]">No customer matches. Save to put &quot;{billName.trim()}&quot; on this invoice only.</li>
+                        )}
+                        {custList.length === 0 && <li className="px-3 py-2 text-xs text-[var(--muted)]">Loading customers…</li>}
+                      </ul>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" onClick={saveBillTo} className="rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-white">
+                      {billPick && billPick.id !== (inv as any).customer_id ? `Change customer to ${billPick.name}` : "Save name"}
+                    </button>
+                    <button type="button" onClick={() => { setEditBill(false); setBillPick(null); }} className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm">Cancel</button>
+                  </div>
+                  <p className="text-xs text-[var(--muted)]">
+                    Pick a customer from the list to move this invoice to them (statements, payments and reports follow). A name typed that isn&apos;t in the list goes on this invoice only, e.g. a one-off cash sale. Leave it empty to show the customer&apos;s name.
+                  </p>
                 </div>
               ) : (
-                <button type="button" onClick={() => { setBillName((inv as any).bill_to_name || inv.customers?.name || ""); setEditBill(true); }} className="text-xs font-medium text-accent hover:underline">
-                  Edit name on this invoice
+                <button type="button" onClick={openBillTo} className="text-xs font-medium text-accent hover:underline">
+                  Change customer or name on this invoice
                 </button>
               )}
             </div>
@@ -588,7 +653,7 @@ export default function InvoiceEditor({
                   {custList.map((c) => (<option key={c.id} value={c.id}>{c.name}</option>))}
                 </select>
               </label>
-              <p className="text-xs text-[var(--muted)]">To put a different name on just this invoice (e.g. a cash sale), close this and use "Edit name on this invoice" instead. Renaming a customer is done on the Customers page.</p>
+              <p className="text-xs text-[var(--muted)]">To put a different name on just this invoice (e.g. a cash sale), close this and use "Change customer or name on this invoice" instead. Renaming a customer is done on the Customers page.</p>
               <div className="flex gap-2">
                 <button type="button" onClick={saveCustomer} className="rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-white">Save customer</button>
                 <button type="button" onClick={() => setEditCust(false)} className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm">Cancel</button>
