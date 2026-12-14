@@ -43,13 +43,11 @@ export default function Sidebar({ links, badges: initialBadges = {} }: { links: 
       {groups.map((g) => {
         const accent = GROUP_ACCENTS[g] ?? "#2563eb";
         const accentText = GROUP_ACCENT_TEXT[g] ?? "#ffffff";
-        const groupCount = links.filter((l) => l.group === g).reduce((a, l) => a + (badges[l.key] || 0), 0);
         return (
           <div key={g} className="mb-5">
             <div className="mb-1.5 flex items-center gap-1.5 px-2.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">
               <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: accent }} />
               {g}
-              <CountBadge n={groupCount} label="to action" />
             </div>
             <div className="flex flex-col gap-0.5">
               {links
