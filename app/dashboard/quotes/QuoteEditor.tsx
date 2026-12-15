@@ -19,6 +19,7 @@ import { OPTION_KEYS, optionTitle, usedOptionKeys } from "@/lib/quoteOptions";
 import { PRICE_TIERS, supplyPackPrice, tierLabel, tierPriceMissing } from "@/lib/priceTiers";
 import { activeRateDate, activeRates, hasContractRate, supplyInstallCharge, type ContractRate } from "@/lib/contractPricing";
 import { todayAU } from "@/lib/dates";
+import { isCashCustomer } from "@/lib/cashCustomer";
 import MapsLink from "../MapsLink";
 import { DuplicateUnitsButton, SiteUnitsPanel, type SiteUnit } from "./QuoteSiteUnits";
 import { hasSupervisor, sameSupervisor, supervisorFrom, supervisorPatch, syncSupervisorToWorkOrders } from "@/lib/siteSupervisor";
@@ -627,7 +628,8 @@ export default function QuoteEditor({
         ((oc?.error ? [] : oc?.data ?? []) as any[]).forEach((r) => add(r.name, r.phone, r.email));
         setSavedContacts(list);
         // New quote with nothing typed yet: start with the most recently used contact.
-        if (!project && list.length > 0) {
+        // Not for Cash Sale / Website Sales: each quote there is a different person, so it starts empty.
+        if (!project && list.length > 0 && !isCashCustomer(cust?.name)) {
           setForm((f) => (f.contact_name || f.contact_phone || f.contact_email ? f : { ...f, contact_name: list[0].name, contact_phone: list[0].phone, contact_email: list[0].email }));
         }
       });

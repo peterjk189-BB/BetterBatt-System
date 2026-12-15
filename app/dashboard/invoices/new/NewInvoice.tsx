@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/client";
 import { logAudit } from "@/lib/audit";
 import { dueFromTerms, KINDS, money, round2, today } from "@/lib/invoices";
 import { siteAddress } from "@/lib/siteAddress";
+import { isCashCustomer } from "@/lib/cashCustomer";
 
 type QuoteItem = {
   id: string;
@@ -184,6 +185,8 @@ export default function NewInvoice({ quotes, customers: customersProp, initialPr
     // Optional columns (site contact; discount). If an older database lacks them, retry without.
     const extras: Record<string, any> = {};
     if (q?.contact_name?.trim()) extras.delivery_contact_name = q.contact_name.trim();
+    // Cash Sale / Website Sales: the person's name from the quote goes on the invoice ("Cash Sale — Jacob").
+    if (q?.contact_name?.trim() && isCashCustomer(q.customer_name)) extras.bill_to_name = q.contact_name.trim();
     if (q?.contact_phone?.trim()) extras.delivery_contact_phone = q.contact_phone.trim();
     if (copyLines) {
       // Lines are at list price; the difference to the quote total (customer discount / markup) goes in the adjustment.
