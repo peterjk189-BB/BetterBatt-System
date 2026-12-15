@@ -1950,7 +1950,7 @@ export default function QuoteEditor({
           />
         </label>
 
-        <QuoteFiles projectId={project?.id ?? null} />
+        <QuoteFiles projectId={project?.id ?? null} locked={locked} />
       </div>
 
       {/* Line items */}
