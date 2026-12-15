@@ -15,7 +15,7 @@ export type ExtraRow = { id: string; part_id: string; multi: number; packs: numb
 export default function ExtraStock({ workOrderId, parts, rows, available }: { workOrderId: string; parts: ReturnPart[]; rows: ExtraRow[]; available: boolean }) {
   const supabase = createClient();
   const router = useRouter();
-  const [partId, setPartId] = useState(parts[0]?.id ?? "");
+  const [partId, setPartId] = useState(""); // blank: a product must be chosen, so nothing goes on the wrong one
   const [multi, setMulti] = useState("");
   const [packs, setPacks] = useState("");
   const [fromStock, setFromStock] = useState(true);
@@ -33,7 +33,7 @@ export default function ExtraStock({ workOrderId, parts, rows, available }: { wo
     });
     setBusy(false);
     if (e) return setError(/add_wo_extra_stock|schema cache|stock_moved/i.test(e.message) ? "Run migration 0129 in Supabase first." : e.message);
-    setMulti(""); setPacks(""); setNote("");
+    setMulti(""); setPacks(""); setNote(""); setPartId("");
     router.refresh();
   }
   async function remove(id: string) {
@@ -57,6 +57,7 @@ export default function ExtraStock({ workOrderId, parts, rows, available }: { wo
       <div className="mt-3 flex flex-wrap items-end gap-2">
         <label className="flex min-w-[16rem] flex-1 flex-col gap-1 text-xs">Product
           <select className="rounded-lg border border-[var(--border)] px-2 py-1.5 text-sm" value={partId} onChange={(e) => setPartId(e.target.value)}>
+            <option value="">Choose a product…</option>
             {parts.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </label>
