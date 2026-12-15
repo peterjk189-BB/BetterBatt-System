@@ -55,12 +55,15 @@ export default function PickingSlip({
   lines,
   reservedByPart,
   onDraft = {},
+  extraCost = 0,
 }: {
   workOrder: { id: string; wo_number: string; address: string | null; customerName: string | null; contactName?: string | null; contactPhone?: string | null; quoteNumber: string | null; deliveryDate?: string | null; invoiceNotes?: { number: string; notes: string }[]; supplierDelivery?: boolean; materialsDeliveredAt?: string | null; supplyQuoteId?: string | null; stockMethod?: StockMethod; stockTimeSlot?: string | null; stockMethodAvailable?: boolean; contractorName?: string | null };
   lines: Line[];
   reservedByPart: Record<string, number>;
   /** Shortfalls already on a draft purchase order for this job, by part. */
   onDraft?: Record<string, { poId: string; poNumber: string; qty: number }>;
+  /** Extra stock used on this job (migration 0129), ex GST. Adds to the real cost. */
+  extraCost?: number;
 }) {
   const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
@@ -611,7 +614,8 @@ export default function PickingSlip({
             </div>
             <div>
               <div className="text-xs text-[var(--muted)]">Real cost of the job</div>
-              <div className="text-lg font-semibold tabular-nums text-accent">{money(pickedCost - returnedCost)}</div>
+              {extraCost > 0 && <div className="text-xs text-[var(--muted)]">incl. {money(extraCost)} extra stock used</div>}
+              <div className="text-lg font-semibold tabular-nums text-accent">{money(pickedCost - returnedCost + extraCost)}</div>
             </div>
           </div>
           <p className="mt-2 text-xs text-[var(--muted)]">
@@ -635,7 +639,7 @@ export default function PickingSlip({
         return (
           <div className="mt-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
             <h2 className="text-sm font-bold uppercase tracking-wide text-[var(--muted)]">Real material cost (ex GST)</h2>
-            <div className="mt-2 grid grid-cols-3 gap-4">
+            <div className={`mt-2 grid gap-4 ${extraCost > 0 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}>
               <div>
                 <div className="text-xs text-[var(--muted)]">Ordered from supplier</div>
                 <div className="text-lg font-semibold tabular-nums">{money(ordered)}</div>
@@ -644,9 +648,15 @@ export default function PickingSlip({
                 <div className="text-xs text-[var(--muted)]">Leftover back in stock</div>
                 <div className="text-lg font-semibold tabular-nums">− {money(left)}</div>
               </div>
+              {extraCost > 0 && (
+                <div>
+                  <div className="text-xs text-[var(--muted)]">Extra stock used</div>
+                  <div className="text-lg font-semibold tabular-nums">+ {money(extraCost)}</div>
+                </div>
+              )}
               <div>
                 <div className="text-xs text-[var(--muted)]">Real cost of the job</div>
-                <div className="text-lg font-semibold tabular-nums text-accent">{money(ordered - left)}</div>
+                <div className="text-lg font-semibold tabular-nums text-accent">{money(ordered - left + extraCost)}</div>
               </div>
             </div>
             <p className="mt-2 text-xs text-[var(--muted)]">

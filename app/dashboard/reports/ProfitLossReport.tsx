@@ -224,6 +224,14 @@ export default function ProfitLossReport({
       for (const r of woReturns) {
         if (!woIds.includes(r.work_order_id) || !r.parts) continue;
         const back = (Number(r.multi) || 0) * (Number(r.parts.pack_per_multi) || 0) + (Number(r.packs) || 0);
+        if (back < 0) {
+          // Extra stock used on the job (migration 0129, stored as a negative return): adds to material cost.
+          const extra = -back * (Number(r.parts.pack_cost_ex_gst) || 0);
+          materials += extra;
+          materialsBefore += extra;
+          detail.push({ name: r.parts.name || "Product", how: `Extra stock used ${[Number(r.multi) ? `${-Number(r.multi)} multi` : "", Number(r.packs) ? `${-Number(r.packs)} pk` : ""].filter(Boolean).join(" + ")}`, before: extra, credit: 0, contractor: 0 });
+          continue;
+        }
         const credit = Math.min(materials, back * (Number(r.parts.pack_cost_ex_gst) || 0));
         materials = Math.max(0, materials - credit);
         detail.push({ name: r.parts.name || "Product", how: `Manual return ${[Number(r.multi) ? `${r.multi} multi` : "", Number(r.packs) ? `${r.packs} pk` : ""].filter(Boolean).join(" + ")}${r.estimated ? " (estimated)" : ""}`, before: 0, credit, contractor: 0 });

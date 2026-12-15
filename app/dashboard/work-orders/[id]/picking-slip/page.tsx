@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { packsNeeded } from "@/lib/picking";
 import { invoiceNotesForWo } from "@/lib/invoiceNotesForWo";
 import PickingSlip from "./PickingSlip";
+import ExtraStock from "./ExtraStock";
 import ManualReturn from "./ManualReturn";
 import { loadStockMethod } from "@/lib/stockMethod";
 
@@ -118,7 +119,23 @@ export default async function PickingSlipPage({ params }: { params: { id: string
 
   // Manual returns (migration 0089); empty before it is run.
   const mrRes = await supabase.from("wo_stock_returns").select("id, part_id, multi, packs, estimated, note, created_at").eq("work_order_id", params.id).order("created_at");
-  const manualRows = ((mrRes.data ?? []) as any[]).map((r) => ({ ...r, multi: Number(r.multi) || 0, packs: Number(r.packs) || 0 }));
+  const allMr = ((mrRes.data ?? []) as any[]).map((r) => ({ ...r, multi: Number(r.multi) || 0, packs: Number(r.packs) || 0 }));
+  // Extra stock used (migration 0129) is stored as a negative return; shown in its own box.
+  const manualRows = allMr.filter((r) => r.multi >= 0 && r.packs >= 0);
+  const smRes = await supabase.from("wo_stock_returns").select("id, stock_moved").eq("work_order_id", params.id);
+  const movedById: Record<string, boolean> = {};
+  for (const r of (smRes.data ?? []) as any[]) movedById[r.id] = r.stock_moved !== false;
+  const partInfo: Record<string, { cost: number; ppm: number }> = {};
+  for (const l of materialLines as any[]) if (l.part_id) partInfo[l.part_id] = { cost: Number(l.parts?.pack_cost_ex_gst) || 0, ppm: Number(l.parts?.pack_per_multi) || 0 };
+  const extraRows = allMr
+    .filter((r) => r.multi < 0 || r.packs < 0)
+    .map((r) => {
+      const multi = -r.multi;
+      const packs = -r.packs;
+      const pi = partInfo[r.part_id] ?? { cost: 0, ppm: 0 };
+      return { id: r.id, part_id: r.part_id, multi, packs, note: r.note, created_at: r.created_at, stock_moved: movedById[r.id] ?? true, cost: (multi * pi.ppm + packs) * pi.cost };
+    });
+  const extraCost = extraRows.reduce((a, r) => a + r.cost, 0);
   const returnParts = Array.from(new Map(materialLines.map((l: any) => [l.part_id, { id: l.part_id as string, name: l.parts?.name as string, pack_per_multi: Number(l.parts?.pack_per_multi) || 0 }])).values());
 
   return (
@@ -145,7 +162,9 @@ export default async function PickingSlipPage({ params }: { params: { id: string
       lines={materialLines as any}
       reservedByPart={reservedByPart}
       onDraft={onDraft}
+      extraCost={extraCost}
     />
+    <ExtraStock workOrderId={workOrder.id} parts={returnParts} rows={extraRows} available={!mrRes.error && !smRes.error} />
     <ManualReturn workOrderId={workOrder.id} parts={returnParts} rows={manualRows} available={!mrRes.error} />
     </>
   );
