@@ -937,6 +937,19 @@ export default function QuoteEditor({
         entityLabel: `Q${quoteNumberForLabel} — ${customerName}`,
       });
     }
+    // Outcome changed on an unlocked quote: record it like the locked-quote Outcome box does, so the
+    // Lost & cancelled report knows when (and by whom) it was marked.
+    if (!isNew && form.outcome !== loggedOutcome.current) {
+      const prev = loggedOutcome.current || "Open";
+      loggedOutcome.current = form.outcome;
+      logAudit(supabase, {
+        eventType: "update",
+        entityType: "quote",
+        entityId: projectId,
+        entityLabel: `Q${quoteNumberForLabel} — ${customerName}`,
+        details: `Outcome ${prev} → ${form.outcome}${(form.outcome === "Lost" || form.outcome === "Cancelled") && form.lost_reason ? ` (${form.lost_reason})` : ""}`,
+      });
+    }
     // Staff just marked the quote Accepted: tell all admin and office users.
     if (form.outcome === "Accepted" && project?.outcome !== "Accepted") {
       fetch("/api/quotes/accepted", {
@@ -957,6 +970,8 @@ export default function QuoteEditor({
 
   // Outcome and lost reason on a locked quote: saved straight away, nothing else on the quote is touched.
   const [outcomeMsg, setOutcomeMsg] = useState("");
+  /** Last outcome recorded in the change history, so a save only logs a real change. */
+  const loggedOutcome = useRef<string | undefined>(project?.outcome);
   async function saveOutcome(next: { outcome: string; lost_reason: string; lost_note: string }) {
     if (!project) return;
     const prevOutcome = form.outcome;
@@ -973,6 +988,7 @@ export default function QuoteEditor({
       return;
     }
     setOutcomeMsg("Saved");
+    loggedOutcome.current = next.outcome;
     if (next.outcome !== prevOutcome) {
       logAudit(supabase, {
         eventType: "update",

@@ -11,6 +11,7 @@ import JobsSwmsReport, { type JobRow, type JobSwms, type JobInspection, type Job
 import { fuelLevyAmount } from "@/lib/poFuel";
 import { siteAddress } from "@/lib/siteAddress";
 import { Fragment, useMemo, useState } from "react";
+import LostCancelledReport from "./LostCancelledReport";
 import { type Project, type ProjectLine, type Preset, toDateOnly, presetRange, inRange, fmtCurrency, fmtNumber, DateFilter, useDateRange, computeProjectValueEx } from "./reportShared";
 import PaymentsReport from "./PaymentsReport";
 import CustomerActivityReport, { type ReportCustomer } from "./CustomerActivityReport";
@@ -597,7 +598,7 @@ function QuoteListForPeriod({ items }: { items: { p: Project; value: number }[] 
 // Top-level tabs
 // ---------------------------------------------------------------------------
 
-type Tab = "inventory" | "quotes" | "customers" | "suppliers" | "jobs" | "pnl" | "sales" | "weekly" | "certs" | "lowstock" | "contractmargin" | "schedule" | "payments";
+type Tab = "inventory" | "quotes" | "lost" | "customers" | "suppliers" | "jobs" | "pnl" | "sales" | "weekly" | "certs" | "lowstock" | "contractmargin" | "schedule" | "payments";
 
 export default function ReportsView({
   parts,
@@ -660,6 +661,7 @@ export default function ReportsView({
       <div className="mt-4 flex flex-wrap gap-2">
         {tabBtn("inventory", "Inventory movement")}
         {tabBtn("quotes", "Quotes win/loss")}
+        {tabBtn("lost", "Lost & cancelled")}
         {tabBtn("customers", "Customer activity")}
         {tabBtn("suppliers", "Supplier spend")}
         {tabBtn("sales", "Product sales")}
@@ -675,6 +677,7 @@ export default function ReportsView({
 
       {tab === "inventory" && <InventoryReport parts={parts} poLines={poLines} woLines={woLines} />}
       {tab === "quotes" && <QuotesReport projects={projects} projectLines={projectLines} />}
+      {tab === "lost" && <LostCancelledReport projects={projects} projectLines={projectLines} />}
       {tab === "customers" && (
         <CustomerActivityReport projects={projects} projectLines={projectLines} customers={customers} invoices={pl.invoices} payments={pl.payments} />
       )}
