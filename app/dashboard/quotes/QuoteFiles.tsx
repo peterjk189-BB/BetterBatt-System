@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { createClient } from "@/lib/supabase/client";
 import PhotoViewer from "../PhotoViewer";
 
@@ -25,7 +26,7 @@ async function compress(file: File): Promise<Blob> {
 }
 
 /** Plans, emails, photos or PDFs attached to a quote. Pictures show as thumbnails and open full-size with arrows; PDFs open in a new tab. */
-export default function QuoteFiles({ projectId }: { projectId: string | null }) {
+export default function QuoteFiles({ projectId, locked = false }: { projectId: string | null; locked?: boolean }) {
   const supabase = createClient();
   const [files, setFiles] = useState<FileRow[]>([]);
   const [urls, setUrls] = useState<Record<string, string>>({});
@@ -164,14 +165,22 @@ export default function QuoteFiles({ projectId }: { projectId: string | null }) 
                     <span className="line-clamp-2 break-all text-[9px] leading-tight">{f.file_name || "Document"}</span>
                   </a>
                 ) : (
-                  <button type="button" onClick={() => setViewing(f.id)} className="flex aspect-square items-center justify-center bg-[#f1f0ed]">
+                  // A link, not a button: a locked (sent / accepted) quote switches off every button in its form,
+                  // which stopped photos opening. Links still work there. Click or double-click opens the viewer.
+                  <a
+                    href={urls[f.storage_path] || "#"}
+                    onClick={(e) => { e.preventDefault(); setViewing(f.id); }}
+                    onDoubleClick={(e) => { e.preventDefault(); setViewing(f.id); }}
+                    title="Open photo"
+                    className="flex aspect-square cursor-zoom-in items-center justify-center bg-[#f1f0ed]"
+                  >
                     {urls[f.storage_path] ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={urls[f.storage_path]} alt={f.file_name || "Attachment"} className="h-full w-full object-cover" />
                     ) : (
                       <span className="text-xs text-[var(--muted)]">Loading…</span>
                     )}
-                  </button>
+                  </a>
                 )}
                 <label className="flex items-center gap-1 border-t border-[var(--border)] px-1.5 py-1 text-[10px]" title="Show this file on the contractor's work order">
                   <input type="checkbox" checked={!!f.share_with_contractor} onChange={(e) => toggleShare(f, e.target.checked)} />
@@ -193,16 +202,20 @@ export default function QuoteFiles({ projectId }: { projectId: string | null }) 
         </div>
       )}
 
-      {viewing && (
-        <PhotoViewer
-          photos={images.map((f) => ({ id: f.id, storage_path: f.storage_path, caption: f.file_name }))}
-          urls={urls}
-          currentId={viewing}
-          onChange={setViewing}
-          onClose={() => setViewing(null)}
-          onDelete={(id) => remove(id)}
-        />
-      )}
+      {/* Opened on the page itself (outside the quote form), so its arrows and close button work on a locked quote too. */}
+      {viewing &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <PhotoViewer
+            photos={images.map((f) => ({ id: f.id, storage_path: f.storage_path, caption: f.file_name }))}
+            urls={urls}
+            currentId={viewing}
+            onChange={setViewing}
+            onClose={() => setViewing(null)}
+            onDelete={locked ? undefined : (id) => remove(id)}
+          />,
+          document.body
+        )}
     </div>
   );
 }
