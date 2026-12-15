@@ -152,6 +152,8 @@ export type QuotePrefill = {
 const JOB_TYPES = ["SUPPLY & INSTALL", "SUPPLY ONLY"];
 const CATEGORIES = ["Builder", "Retro Fit", "Private"];
 const OUTCOMES = ["Open", "Accepted", "Complete", "Lost", "Cancelled"];
+/** Why a quote was Cancelled (kept in the same reason / note columns as Lost). */
+const CANCEL_REASONS = ["Customer pulled out", "Job didn't go ahead", "Builder cancelled", "Duplicate / replaced quote", "Customer did it themselves", "Other"] as const;
 
 function fmtCurrency(n: number) {
   return n.toLocaleString("en-AU", { style: "currency", currency: "AUD" });
@@ -977,7 +979,7 @@ export default function QuoteEditor({
         entityType: "quote",
         entityId: project.id,
         entityLabel: quoteLabel(project as any),
-        details: `Outcome ${prevOutcome} → ${next.outcome}${next.outcome === "Lost" && next.lost_reason ? ` (${next.lost_reason})` : ""}`,
+        details: `Outcome ${prevOutcome} → ${next.outcome}${(next.outcome === "Lost" || next.outcome === "Cancelled") && next.lost_reason ? ` (${next.lost_reason})` : ""}`,
       });
       if (next.outcome === "Accepted") {
         fetch("/api/quotes/accepted", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ project_id: project.id }) }).catch(() => {});
@@ -1126,22 +1128,26 @@ export default function QuoteEditor({
             ))}
           </select>
         </label>
-        {form.outcome === "Lost" && (
+        {(form.outcome === "Lost" || form.outcome === "Cancelled") && (
           <>
             <label className="flex flex-col gap-1 text-sm">
-              Reason lost (if known)
+              {form.outcome === "Lost" ? "Reason lost (if known)" : "Reason cancelled (if known)"}
               <select className="rounded-lg border border-[var(--border)] px-3 py-2" value={form.lost_reason} onChange={(e) => set({ lost_reason: e.target.value })}>
                 <option value="">Not known</option>
-                {LOST_REASONS.map((r) => (
+                {(form.outcome === "Lost" ? (LOST_REASONS as readonly string[]) : (CANCEL_REASONS as readonly string[])).map((r) => (
                   <option key={r}>{r}</option>
                 ))}
+                {/* A reason saved under the other outcome stays visible until it's changed. */}
+                {form.lost_reason && !(form.outcome === "Lost" ? (LOST_REASONS as readonly string[]) : (CANCEL_REASONS as readonly string[])).includes(form.lost_reason) && (
+                  <option>{form.lost_reason}</option>
+                )}
               </select>
             </label>
             <label className="flex flex-col gap-1 text-sm">
-              Lost note
+              {form.outcome === "Lost" ? "Lost note" : "Cancelled note"}
               <input
                 className="rounded-lg border border-[var(--border)] px-3 py-2"
-                placeholder="e.g. beaten by $1,100"
+                placeholder={form.outcome === "Lost" ? "e.g. beaten by $1,100" : "e.g. owner sold the house"}
                 value={form.lost_note}
                 onChange={(e) => setForm({ ...form, lost_note: e.target.value })}
                 onBlur={(e) => direct && e.target.value !== (project?.lost_note || "") && set({ lost_note: e.target.value })}
