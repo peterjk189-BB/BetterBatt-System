@@ -1239,16 +1239,19 @@ export default function PartsTable({
 
   // Inventory value + total m² by supplier, for the KPI cards up top.
   const supplierTotals = useMemo(() => {
-    const totals: Record<string, { value: number; totalM2: number }> = {};
+    // Every supplier with an active item gets a card, even at $0 stock (e.g. a new product not yet received),
+    // so its items can still be filtered from here. "Unassigned" only shows when it holds stock value.
+    const totals: Record<string, { value: number; totalM2: number; count: number }> = {};
     for (const p of parts) {
       if (p.archived) continue;
       const key = p.supplier_id ? supplierById[p.supplier_id] || "Unassigned" : "Unassigned";
-      const entry = totals[key] || { value: 0, totalM2: 0 };
-      entry.value += p.pack_cost_ex_gst * p.stock_on_hand;
-      entry.totalM2 += p.coverage_m2 * p.stock_on_hand;
+      const entry = totals[key] || { value: 0, totalM2: 0, count: 0 };
+      entry.value += (Number(p.pack_cost_ex_gst) || 0) * (Number(p.stock_on_hand) || 0);
+      entry.totalM2 += (Number(p.coverage_m2) || 0) * (Number(p.stock_on_hand) || 0);
+      entry.count += 1;
       totals[key] = entry;
     }
-    return Object.entries(totals).filter(([, t]) => t.value > 0);
+    return Object.entries(totals).filter(([key, t]) => t.value > 0 || (key !== "Unassigned" && t.count > 0));
   }, [parts, supplierById]);
   const otherSuppliers = supplierTotals.map(([n]) => n).filter((n) => !/fletcher|csr|batt/i.test(n)).sort((a, b) => a.localeCompare(b));
   const grandTotal = supplierTotals.reduce((s, [, t]) => s + t.value, 0);
