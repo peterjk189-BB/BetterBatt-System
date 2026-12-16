@@ -116,8 +116,6 @@ export type SiteReport = {
   leftover_packs_note: string;
   rubbish: "" | "none" | "yes";
   rubbish_note: string;
-  /** Free-text notes under the "Photos taken" photos. */
-  photos_note: string;
 };
 
 export const EMPTY_SITE_REPORT: SiteReport = {
@@ -130,7 +128,6 @@ export const EMPTY_SITE_REPORT: SiteReport = {
   leftover_packs_note: "",
   rubbish: "",
   rubbish_note: "",
-  photos_note: "",
 };
 
 /** Ticked once each item's done/confirmed, shown as a checklist on the form — matches the paper form's "Tick photo's taken" list. */
