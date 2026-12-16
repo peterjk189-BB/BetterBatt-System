@@ -774,6 +774,15 @@ export default function SwmsEditor({
         <div className="mt-4">
           <SwmsPhotos initial={photos.filter((p) => !p.swms_section)} ensureSwmsId={ensureId} />
         </div>
+        <Field label="Photo notes" className="mt-4">
+          <textarea
+            rows={3}
+            className={inputCls}
+            placeholder="Anything about the photos, e.g. what they show or where they were taken"
+            value={siteReport.photos_note}
+            onChange={(e) => setSiteReport((s) => ({ ...s, photos_note: e.target.value }))}
+          />
+        </Field>
       </Section>
 
       <Section title="Site clean-up" hint="Tell the office what is left on site so it can be collected. Please answer both before you finish.">

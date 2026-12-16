@@ -292,6 +292,13 @@ export default function SwmsPrintView({
             </div>
           </>
         )}
+        {siteReport.photos_note && (
+          <>
+            {generalPhotos.length === 0 && <h3 className="mt-6 border-b border-[#201f1c] pb-1 text-center font-bold">Site photos</h3>}
+            <h4 className="mt-3 text-xs font-bold uppercase tracking-wide">Photo notes</h4>
+            <p className="mt-1 whitespace-pre-wrap">{siteReport.photos_note}</p>
+          </>
+        )}
 
         <p className="mt-8 text-center text-[11px] text-[#8a877f]">Better Batt Insulation — SWMS{record.swms_number}</p>
       </div>
