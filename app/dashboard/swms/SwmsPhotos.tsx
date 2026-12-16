@@ -126,6 +126,21 @@ export default function SwmsPhotos({
     if (failed) setError(`${failed} photo${failed === 1 ? "" : "s"} didn't upload. Check the signal and try those again.`);
   }
 
+  // Per-photo note: typed under each photo, saved when the box loses focus.
+  const [savingCaption, setSavingCaption] = useState<string | null>(null);
+  async function saveCaption(p: SwmsPhoto, text: string) {
+    const caption = text.trim() || null;
+    if ((p.caption ?? null) === caption) return;
+    setSavingCaption(p.id);
+    const { error: capErr } = await supabase.from("attachments").update({ caption }).eq("id", p.id);
+    setSavingCaption(null);
+    if (capErr) {
+      setError(`Couldn't save the photo note: ${capErr.message}`);
+      return;
+    }
+    setPhotos((list) => list.map((x) => (x.id === p.id ? { ...x, caption } : x)));
+  }
+
   async function removePhoto(p: SwmsPhoto) {
     await supabase.storage.from("attachments").remove([p.storage_path]);
     const { error: delErr } = await supabase.from("attachments").delete().eq("id", p.id);
@@ -180,19 +195,28 @@ export default function SwmsPhotos({
       {photos.length > 0 ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {photos.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => setViewing(p)}
-              className="aspect-[3/4] overflow-hidden rounded-xl border border-[var(--border)] bg-[#f1f0ed]"
-            >
-              {urls[p.storage_path] ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={urls[p.storage_path]} alt="Site photo" className="h-full w-full object-cover" />
-              ) : (
-                <span className="text-xs text-[var(--muted)]">Loading…</span>
-              )}
-            </button>
+            <div key={p.id} className="flex flex-col gap-1.5">
+              <button
+                type="button"
+                onClick={() => setViewing(p)}
+                className="aspect-[3/4] overflow-hidden rounded-xl border border-[var(--border)] bg-[#f1f0ed]"
+              >
+                {urls[p.storage_path] ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={urls[p.storage_path]} alt={p.caption || "Site photo"} className="h-full w-full object-cover" />
+                ) : (
+                  <span className="text-xs text-[var(--muted)]">Loading…</span>
+                )}
+              </button>
+              <textarea
+                rows={2}
+                defaultValue={p.caption ?? ""}
+                onBlur={(e) => saveCaption(p, e.target.value)}
+                placeholder="Note about this photo"
+                className="w-full rounded-lg border border-[var(--border)] bg-white px-2 py-1.5 text-sm text-black"
+              />
+              {savingCaption === p.id && <span className="text-xs text-[var(--muted)]">Saving…</span>}
+            </div>
           ))}
         </div>
       ) : (
