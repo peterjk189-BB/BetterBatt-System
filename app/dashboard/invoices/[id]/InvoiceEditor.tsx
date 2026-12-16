@@ -994,7 +994,7 @@ export default function InvoiceEditor({
           </div>
           <div className="text-sm">
             <p>Total inc GST</p>
-            <p className="mt-1 py-2 text-lg font-bold">{money(inv.total)}</p>
+            <p className="mt-1 py-2 text-lg font-bold">{money(Number(inv.total) || 0)}</p>
           </div>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -1027,12 +1027,29 @@ export default function InvoiceEditor({
       {inv.status !== "Void" && isCredit && <CreditSettle inv={inv} payments={payments} setPayments={setPayments} onMsg={setMsg} />}
       {inv.status !== "Void" && !isCredit && (
         <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--muted)]">Payments</h2>
-            <p className="text-sm">Paid {money(paid)} · <b>Balance {money(balance)}</b></p>
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--muted)]">Payments</h2>
+          {/* Summary tiles: invoice total, paid, and a coloured balance so it stands out at a glance. */}
+          <div className="mt-3 grid grid-cols-3 gap-3">
+            <div className="rounded-lg border border-[var(--border)] p-3">
+              <div className="text-xs uppercase tracking-wide text-[var(--muted)]">Invoice total</div>
+              <div className="mt-1 text-lg font-bold">{money(Number(inv.total) || 0)}</div>
+            </div>
+            <div className="rounded-lg border border-[var(--border)] p-3">
+              <div className="text-xs uppercase tracking-wide text-[var(--muted)]">Paid</div>
+              <div className="mt-1 text-lg font-bold">{money(paid)}</div>
+            </div>
+            <div
+              className={`rounded-lg border p-3 ${
+                balance > 0 ? "border-red-400 bg-red-100 text-red-900" : "border-green-400 bg-green-100 text-green-900"
+              }`}
+            >
+              <div className="text-xs font-semibold uppercase tracking-wide opacity-80">{balance > 0 ? "Balance due" : "Balance"}</div>
+              <div className="mt-1 text-2xl font-bold">{money(balance)}</div>
+              {balance <= 0 && <div className="text-xs font-semibold">✓ Paid in full</div>}
+            </div>
           </div>
           {payments.length > 0 && (
-            <ul className="mt-2 divide-y divide-[var(--border)] text-sm">
+            <ul className="mt-3 divide-y divide-[var(--border)] text-sm">
               {payments.map((p) => (
                 <li key={p.id} className="flex items-center justify-between gap-3 py-1.5">
                   <span>{fmtDate(p.paid_on)} · {p.method || "—"}{p.reference ? ` · ${p.reference}` : ""}</span>
@@ -1046,7 +1063,6 @@ export default function InvoiceEditor({
           )}
           {payLocked ? (
             <p className="mt-3 text-sm">
-              <span className="font-semibold text-green-700">Paid in full.</span>{" "}
               <button onClick={() => setPayEdit(true)} className="text-xs text-[var(--muted)] underline">Edit payments</button>
             </p>
           ) : (
