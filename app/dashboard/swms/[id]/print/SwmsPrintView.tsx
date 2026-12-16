@@ -140,8 +140,11 @@ export default function SwmsPrintView({
             {removalBefore.length > 0 ? (
               <div className="mt-2 grid grid-cols-3 gap-2">
                 {removalBefore.map((p) => (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img key={p.id} src={urls[p.storage_path]} alt="Area for removal" className="aspect-square w-full rounded border border-[#e4e1da] object-cover" />
+                  <figure key={p.id}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={urls[p.storage_path]} alt={p.caption || "Area for removal"} className="aspect-square w-full rounded border border-[#e4e1da] object-cover" />
+                    {p.caption && <figcaption className="mt-1 whitespace-pre-wrap text-[11px] leading-snug">{p.caption}</figcaption>}
+                  </figure>
                 ))}
               </div>
             ) : (
@@ -151,8 +154,11 @@ export default function SwmsPrintView({
             {removalAfter.length > 0 ? (
               <div className="mt-2 grid grid-cols-3 gap-2">
                 {removalAfter.map((p) => (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img key={p.id} src={urls[p.storage_path]} alt="Completion" className="aspect-square w-full rounded border border-[#e4e1da] object-cover" />
+                  <figure key={p.id}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={urls[p.storage_path]} alt={p.caption || "Completion"} className="aspect-square w-full rounded border border-[#e4e1da] object-cover" />
+                    {p.caption && <figcaption className="mt-1 whitespace-pre-wrap text-[11px] leading-snug">{p.caption}</figcaption>}
+                  </figure>
                 ))}
               </div>
             ) : (
@@ -250,8 +256,11 @@ export default function SwmsPrintView({
             {ans === "yes" && ph.length > 0 && (
               <div className="mt-2 grid grid-cols-3 gap-2">
                 {ph.map((p) => (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img key={p.id} src={urls[p.storage_path]} alt={label} className="aspect-square w-full rounded border border-[#e4e1da] object-cover" />
+                  <figure key={p.id}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={urls[p.storage_path]} alt={p.caption || label} className="aspect-square w-full rounded border border-[#e4e1da] object-cover" />
+                    {p.caption && <figcaption className="mt-1 whitespace-pre-wrap text-[11px] leading-snug">{p.caption}</figcaption>}
+                  </figure>
                 ))}
               </div>
             )}
@@ -286,17 +295,13 @@ export default function SwmsPrintView({
             <h3 className="mt-6 border-b border-[#201f1c] pb-1 text-center font-bold">Site photos</h3>
             <div className="mt-3 grid grid-cols-3 gap-2">
               {generalPhotos.map((p) => (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img key={p.id} src={urls[p.storage_path]} alt="Site photo" className="aspect-square w-full rounded border border-[#e4e1da] object-cover" />
+                <figure key={p.id}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={urls[p.storage_path]} alt={p.caption || "Site photo"} className="aspect-square w-full rounded border border-[#e4e1da] object-cover" />
+                    {p.caption && <figcaption className="mt-1 whitespace-pre-wrap text-[11px] leading-snug">{p.caption}</figcaption>}
+                  </figure>
               ))}
             </div>
-          </>
-        )}
-        {siteReport.photos_note && (
-          <>
-            {generalPhotos.length === 0 && <h3 className="mt-6 border-b border-[#201f1c] pb-1 text-center font-bold">Site photos</h3>}
-            <h4 className="mt-3 text-xs font-bold uppercase tracking-wide">Photo notes</h4>
-            <p className="mt-1 whitespace-pre-wrap">{siteReport.photos_note}</p>
           </>
         )}
 
