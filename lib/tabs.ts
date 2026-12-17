@@ -29,6 +29,14 @@ export const ALL_TABS = [
     group: "Sales",
   },
   {
+    key: "field-sales",
+    href: "/dashboard/field-sales",
+    label: "Field Sales",
+    desc: "Rep's weekly plan out on the road, builder prospects, sales map and off-site time v target",
+    adminOnly: false,
+    group: "Sales",
+  },
+  {
     key: "site-visits",
     href: "/dashboard/site-visits",
     label: "Site Visits",
@@ -160,7 +168,7 @@ export const ALL_TABS = [
  * Tabs for office and admin users only. Installers never get them (the page itself redirects them too),
  * and every office/admin user has them even when a custom tab list was saved before the tab existed.
  */
-export const STAFF_ONLY_TABS: readonly string[] = ["maps", "company-documents", "to-allocate"];
+export const STAFF_ONLY_TABS: readonly string[] = ["maps", "company-documents", "to-allocate", "field-sales"];
 const isStaffRole = (role: string | null | undefined) => role === "admin" || role === "office";
 
 export type TabKey = (typeof ALL_TABS)[number]["key"];
