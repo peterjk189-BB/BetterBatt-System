@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { MISSED_REASONS, VISIT_TYPES, dayLabel, ui, type Visit } from "@/lib/fieldSales";
+import { BUILDER_TYPES, MISSED_REASONS, VISIT_TYPES, dayLabel, ui, type Visit } from "@/lib/fieldSales";
 
 export type ProspectOption = { id: string; name: string; office_address: string | null; office_suburb: string | null; stage: string };
 
@@ -56,9 +56,14 @@ export default function VisitForm({
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  // "+ New builder": typed here, created as a prospect when the stop is saved.
+  const [newName, setNewName] = useState("");
+  const [newType, setNewType] = useState("");
+  const isNewBuilder = d.prospect_id === "__new__";
   const set = (k: keyof Draft, v: any) => setD((x) => ({ ...x, [k]: v }));
 
   function pickProspect(id: string) {
+    if (id === "__new__") return setD((x) => ({ ...x, prospect_id: id }));
     const p = prospects.find((x) => x.id === id);
     setD((x) => ({
       ...x,
@@ -69,17 +74,45 @@ export default function VisitForm({
   }
 
   async function save() {
+    if (isNewBuilder && !newName.trim()) return setErr("Type the new builder's name.");
     if (!d.prospect_id && !d.place_label.trim()) return setErr("Pick a builder, or type where you're going (e.g. New estate, Mickleham).");
     setBusy(true);
     setErr("");
+    let prospectId = isNewBuilder ? "" : d.prospect_id;
+    if (isNewBuilder) {
+      // Use the existing prospect if one already has this name.
+      const same = prospects.find((p) => p.name.trim().toLowerCase() === newName.trim().toLowerCase());
+      if (same) prospectId = same.id;
+      else {
+        const { data, error } = await supabase
+          .from("sales_prospects")
+          .insert({
+            name: newName.trim(),
+            stage: "Target",
+            builder_type: newType || null,
+            owner_id: repId,
+            office_address: d.visit_type === "Office meeting" ? d.address.trim() || null : null,
+            office_suburb: d.suburb.trim() || null,
+            lead_source: d.visit_type === "Display home" ? "Display home" : d.visit_type === "Cold call / new estate" ? "Cold call" : null,
+            created_by: userId,
+          })
+          .select("id")
+          .single();
+        if (error || !data) {
+          setBusy(false);
+          return setErr(error?.message || "Couldn't add the builder.");
+        }
+        prospectId = data.id;
+      }
+    }
     const row = {
       rep_id: repId,
       visit_date: d.visit_date,
       start_time: d.start_time || null,
       duration_min: Number(d.duration_min) || 0,
       travel_min: Number(d.travel_min) || 0,
-      prospect_id: d.prospect_id || null,
-      place_label: d.place_label.trim() || null,
+      prospect_id: prospectId || null,
+      place_label: prospectId ? null : d.place_label.trim() || null,
       address: d.address.trim() || null,
       suburb: d.suburb.trim() || null,
       visit_type: d.visit_type,
@@ -125,7 +158,8 @@ export default function VisitForm({
           <label className="col-span-2">
             <span className={ui.label}>Builder</span>
             <select className={ui.input} value={d.prospect_id} onChange={(e) => pickProspect(e.target.value)}>
-              <option value="">Unknown / new (cold call)</option>
+              <option value="">Unknown yet (cold call)</option>
+              <option value="__new__">+ New builder…</option>
               {prospects.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name} · {p.stage}
@@ -133,6 +167,24 @@ export default function VisitForm({
               ))}
             </select>
           </label>
+          {isNewBuilder && (
+            <>
+              <label>
+                <span className={ui.label}>New builder&apos;s name</span>
+                <input className={ui.input} autoFocus placeholder="Builder name" value={newName} onChange={(e) => setNewName(e.target.value)} />
+              </label>
+              <label>
+                <span className={ui.label}>Builder type (if known)</span>
+                <select className={ui.input} value={newType} onChange={(e) => setNewType(e.target.value)}>
+                  <option value="">Not known yet</option>
+                  {BUILDER_TYPES.map((t) => (
+                    <option key={t}>{t}</option>
+                  ))}
+                </select>
+              </label>
+              <p className="col-span-2 -mt-1 text-xs text-[var(--muted)]">Saved as a new prospect (Target) for this rep. Add the rest of their details on Prospects later.</p>
+            </>
+          )}
           {!d.prospect_id && (
             <label className="col-span-2">
               <span className={ui.label}>Where (when the builder isn&apos;t known)</span>
