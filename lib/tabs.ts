@@ -31,7 +31,7 @@ export const ALL_TABS = [
   {
     key: "field-sales",
     href: "/dashboard/field-sales",
-    label: "Field Sales",
+    label: "Sales Drive",
     desc: "Rep's weekly plan out on the road, builder prospects, sales map and off-site time v target",
     adminOnly: false,
     group: "Sales",

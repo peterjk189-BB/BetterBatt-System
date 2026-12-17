@@ -6,7 +6,7 @@ import ProspectRecord from "./ProspectRecord";
 
 export const dynamic = "force-dynamic";
 
-/** Field Sales > one builder prospect (or /new for a new one). */
+/** Sales Drive > one builder prospect (or /new for a new one). */
 export default async function ProspectPage({ params, searchParams }: { params: { id: string }; searchParams: { rep?: string } }) {
   const ctx = await fieldSalesContext(searchParams);
   const { supabase, staff, repId, userId } = ctx;
