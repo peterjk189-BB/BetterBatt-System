@@ -29,7 +29,7 @@ export default async function TodayPage({ searchParams }: { searchParams: { rep?
     <div className="mx-auto max-w-md">
       <div className="rounded-xl bg-[#16213a] p-4 text-white">
         <div className="flex items-center justify-between text-sm text-[#cbd5e1]">
-          <span>Field sales · {staffName(staff, repId)}</span>
+          <span>Sales Drive · {staffName(staff, repId)}</span>
           <Link className="text-[#cbd5e1] underline" href={`/dashboard/field-sales?rep=${repId}`}>
             Week view
           </Link>

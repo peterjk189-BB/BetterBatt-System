@@ -6,14 +6,14 @@ import WeekBoard from "./WeekBoard";
 
 export const dynamic = "force-dynamic";
 
-/** Field Sales > This week: the rep's stops, off-site time v target, follow-ups and next week's plan. */
+/** Sales Drive > This week: the rep's stops, off-site time v target, follow-ups and next week's plan. */
 export default async function FieldSalesWeekPage({ searchParams }: { searchParams: { rep?: string; week?: string } }) {
   const ctx = await fieldSalesContext(searchParams);
   const { supabase, staff, repId, week, userId } = ctx;
   const repName = staffName(staff, repId);
   const header = (
     <FieldHeader
-      title="Field sales"
+      title="Sales Drive"
       subtitle={`${repName}'s week out on the road engaging builders.`}
       staff={staff}
       repId={repId}

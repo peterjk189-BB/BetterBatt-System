@@ -6,7 +6,7 @@ import SalesMap, { type MapProspect, type MapSite, type MapOurJob, type MapVisit
 
 export const dynamic = "force-dynamic";
 
-/** Field Sales > Map: builders by stage, their sites, our jobs and the rep's visits on one map, with a day planner. */
+/** Sales Drive > Map: builders by stage, their sites, our jobs and the rep's visits on one map, with a day planner. */
 export default async function SalesMapPage({ searchParams }: { searchParams: { rep?: string; focus?: string } }) {
   const ctx = await fieldSalesContext(searchParams);
   const { supabase, staff, repId, userId, today } = ctx;

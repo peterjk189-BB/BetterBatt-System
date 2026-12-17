@@ -24,14 +24,14 @@ import ReportTools from "./ReportTools";
 
 export const dynamic = "force-dynamic";
 
-/** Field Sales > Reports: is the time off site turning into builders and revenue? */
+/** Sales Drive > Reports: is the time off site turning into builders and revenue? */
 export default async function FieldReportsPage({ searchParams }: { searchParams: { rep?: string; weeks?: string } }) {
   const ctx = await fieldSalesContext(searchParams);
   const { supabase, staff, repId, week: thisWeek } = ctx;
   const weeks = Math.min(52, Math.max(4, Number(searchParams.weeks) || 12));
   const header = (
     <FieldHeader
-      title="Field sales reports"
+      title="Sales Drive reports"
       subtitle={`Is ${staffName(staff, repId)}'s time off site turning into new builders and revenue?`}
       staff={staff}
       repId={repId}

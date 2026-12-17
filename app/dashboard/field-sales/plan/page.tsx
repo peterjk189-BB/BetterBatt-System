@@ -6,7 +6,7 @@ import PlanControls from "./PlanControls";
 
 export const dynamic = "force-dynamic";
 
-/** Field Sales > Plan a week: the rep lays out next week's stops and submits them for review. */
+/** Sales Drive > Plan a week: the rep lays out next week's stops and submits them for review. */
 export default async function PlanWeekPage({ searchParams }: { searchParams: { rep?: string; week?: string } }) {
   // With no week chosen, planning is for next week.
   const ctx = await fieldSalesContext({ ...searchParams, week: searchParams.week });

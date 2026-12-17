@@ -1,4 +1,4 @@
-// Field sales: shared types, option lists and the off-site time maths.
+// Sales Drive: shared types, option lists and the off-site time maths.
 // Safe to import from client components.
 
 export const PROSPECT_STAGES = ["Target", "Contacted", "Met", "Quoting", "Trial job", "Active account", "Dormant", "Lost"] as const;

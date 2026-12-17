@@ -13,7 +13,7 @@ const TABS = [
   { href: "/dashboard/field-sales/today", label: "Phone: today" },
 ];
 
-/** Page heading, sub-tabs and (optionally) the rep picker, shared by the Field Sales pages. */
+/** Page heading, sub-tabs and (optionally) the rep picker, shared by the Sales Drive pages. */
 export function FieldHeader({
   title,
   subtitle,
@@ -92,7 +92,7 @@ export function FieldHeader({
 export function SetupNote({ error }: { error: string | null }) {
   return (
     <div className="mt-6 rounded-lg bg-[#fff4d6] px-4 py-3 text-sm text-[#7a5a0f]">
-      Field Sales isn&apos;t set up in the database yet. In Supabase, open the SQL Editor, run <b>0130_field_sales.sql</b>, then reload this page.
+      Sales Drive isn&apos;t set up in the database yet. In Supabase, open the SQL Editor, run <b>0130_field_sales.sql</b>, then reload this page.
       {error && <div className="mt-1 text-xs opacity-80">({error})</div>}
     </div>
   );

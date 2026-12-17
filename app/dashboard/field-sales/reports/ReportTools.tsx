@@ -3,7 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ui } from "@/lib/fieldSales";
 
-/** Period picker and Print for the Field Sales report. */
+/** Period picker and Print for the Sales Drive report. */
 export default function ReportTools({ weeks }: { weeks: number }) {
   const router = useRouter();
   const pathname = usePathname();

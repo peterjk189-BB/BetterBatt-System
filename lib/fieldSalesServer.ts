@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { todayAU } from "@/lib/dates";
 import { mondayOf, type StaffUser } from "@/lib/fieldSales";
 
-/** Field Sales pages: office and admin users only. Returns the signed-in user, the staff list, and the rep and week being looked at. */
+/** Sales Drive pages: office and admin users only. Returns the signed-in user, the staff list, and the rep and week being looked at. */
 export async function fieldSalesContext(searchParams?: { rep?: string; week?: string }) {
   const supabase = await createClient();
   const {
