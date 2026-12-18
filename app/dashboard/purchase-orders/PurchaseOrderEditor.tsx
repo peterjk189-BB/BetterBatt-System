@@ -9,6 +9,7 @@ import { logAudit } from "@/lib/audit";
 import { packsOf, plural, splitPacks, unitsOf } from "@/lib/units";
 import { fuelLevyAmount } from "@/lib/poFuel";
 import { todayAU } from "@/lib/dates";
+import { discountOf, fmtDateAU, fmtPct, loadSupplierQuotes, quoteIsCurrent, quoteRefText, type SupplierQuote, type SupplierQuotePrice } from "@/lib/supplierQuotes";
 
 type Supplier = { id: string; name: string };
 
@@ -43,6 +44,9 @@ type PurchaseOrder = {
   site_delivery?: boolean;
   pickup?: boolean;
   delivered_at?: string | null;
+  // Supplier price quote the order is placed under (migration 0131).
+  supplier_quote_id?: string | null;
+  supplier_quote_ref?: string | null;
   archived: boolean;
 };
 
@@ -57,6 +61,8 @@ type Line = {
   received_multi: number;
   received_pks: number;
   unit_cost: number | null;
+  // List price per pack when the line is costed at a supplier quote price (migration 0131), else null.
+  list_cost?: number | null;
   // The work order (job) this line is for, when the PO was drafted from one.
   work_order_id?: string | null;
 };
@@ -116,6 +122,25 @@ export default function PurchaseOrderEditor({
     [parts, form.supplier_id]
   );
 
+  // Supplier price quotes ("pricing support", e.g. Fletcher quote 20080425 Maple Living prices). Lines on a PO
+  // placed under a quote cost at the quote price, and the quote number goes on the PO for the supplier to apply.
+  const [quotes, setQuotes] = useState<{ quote: SupplierQuote; prices: SupplierQuotePrice[] }[]>([]);
+  const [quoteId, setQuoteId] = useState<string>(purchaseOrder?.supplier_quote_id || "");
+  const quotesSupplier = useRef<string | null>(null);
+  const activeQuote = quotes.find((q) => q.quote.id === quoteId) || null;
+  const quotePriceByPart = useMemo(
+    () => Object.fromEntries((activeQuote?.prices ?? []).map((p) => [p.part_id, p])) as Record<string, SupplierQuotePrice>,
+    [activeQuote]
+  );
+
+  /** Unit cost (and list price beside it) for a product: the quote price when the chosen quote covers it. */
+  function priceFor(partId: string | null | undefined, priceMap = quotePriceByPart): { unit_cost: number; list_cost: number | null } {
+    const part = partId ? partById[partId] : undefined;
+    const qp = partId ? priceMap[partId] : undefined;
+    if (qp) return { unit_cost: Number(qp.quote_price), list_cost: qp.list_price ?? (Number(part?.pack_cost_ex_gst) || null) };
+    return { unit_cost: Number(part?.pack_cost_ex_gst) || 0, list_cost: null };
+  }
+
   const [lineItems, setLineItems] = useState<Line[]>(() => {
     if (lines.length > 0) return lines.map((l) => ({ ...l }));
     if (isNew && initial?.part_id) {
@@ -128,6 +153,7 @@ export default function PurchaseOrderEditor({
           received_multi: 0,
           received_pks: 0,
           unit_cost: part?.pack_cost_ex_gst || 0,
+          list_cost: null,
         },
       ];
     }
@@ -136,7 +162,7 @@ export default function PurchaseOrderEditor({
 
   const [saving, setSaving] = useState(false);
   // Auto-save (existing purchase orders): saves a couple of seconds after the last change, like quotes.
-  const snapshot = JSON.stringify([form, lineItems, siteDelivery, pickup]);
+  const snapshot = JSON.stringify([form, lineItems, siteDelivery, pickup, quoteId]);
   const [savedSnap, setSavedSnap] = useState(snapshot);
   const saveRef = useRef<(silent?: boolean) => Promise<void>>(async () => {});
   // The status is only sent by auto-save once someone has changed it here, so a stale screen can't undo
@@ -216,10 +242,47 @@ export default function PurchaseOrderEditor({
         qty_pks: 0,
         received_multi: 0,
         received_pks: 0,
-        unit_cost: first?.pack_cost_ex_gst || 0,
+        ...priceFor(first?.id),
       },
     ]);
   }
+
+  /** Switch the quote the order is placed under and re-cost the lines: quote prices where it covers the product,
+   *  and lines that were on a quote price go back to their list price. */
+  function chooseQuote(id: string, list = quotes) {
+    setQuoteId(id);
+    const q = list.find((x) => x.quote.id === id);
+    const map = Object.fromEntries((q?.prices ?? []).map((p) => [p.part_id, p])) as Record<string, SupplierQuotePrice>;
+    setLineItems((prev) =>
+      prev.map((l) => {
+        if (!l.part_id) return l;
+        if (map[l.part_id]) return { ...l, ...priceFor(l.part_id, map) };
+        if (l.list_cost != null) return { ...l, unit_cost: Number(l.list_cost), list_cost: null };
+        return l;
+      })
+    );
+  }
+
+  // Load the supplier's quotes whenever the supplier changes. A new order picks the newest current quote by itself.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const list = await loadSupplierQuotes(supabase, form.supplier_id);
+      if (cancelled) return;
+      setQuotes(list);
+      const firstLoad = quotesSupplier.current === null;
+      quotesSupplier.current = form.supplier_id;
+      if (firstLoad && !isNew) return; // an existing PO keeps the quote (and prices) it was saved with
+      const keep = list.find((q) => q.quote.id === quoteId);
+      if (keep && firstLoad) return;
+      const current = list.find((q) => quoteIsCurrent(q.quote, form.order_date));
+      chooseQuote(isNew && current ? current.quote.id : keep ? keep.quote.id : "", list);
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.supplier_id]);
 
   function updateLine(idx: number, patch: Partial<Line>) {
     // A product that isn't sold in multis can never hold a received multi count.
@@ -280,6 +343,11 @@ export default function PurchaseOrderEditor({
   const fuelLevy = fuelLevyAmount(subtotal, form.fuel_levy_type, form.fuel_levy_value);
   const gst = (subtotal + fuelLevy) * 0.1;
   const grandTotal = subtotal + fuelLevy + gst;
+  // What the quote saves against list price on this order.
+  const listValue = lineItems.reduce((s, l) => s + (Number(l.qty_pks) || 0) * (l.list_cost != null ? Number(l.list_cost) : Number(l.unit_cost) || 0), 0);
+  const quoteSaving = listValue - subtotal;
+  const quotedLines = lineItems.filter((l) => l.part_id && l.list_cost != null).length;
+  const quoteExpired = !!activeQuote && !quoteIsCurrent(activeQuote.quote, form.order_date);
 
   async function save(silent = false) {
     const savingSnap = snapshot;
@@ -305,6 +373,10 @@ export default function PurchaseOrderEditor({
       // Only sent when used (or already set), so saving still works before migration 0058 is run.
       ...(Number(form.fuel_levy_value) > 0 || purchaseOrder?.fuel_levy_type !== undefined
         ? { fuel_levy_type: form.fuel_levy_type, fuel_levy_value: Number(form.fuel_levy_value) || 0 }
+        : {}),
+      // Needs migration 0131; only sent when used (or already present).
+      ...(quoteId || purchaseOrder?.supplier_quote_id !== undefined
+        ? { supplier_quote_id: quoteId || null, supplier_quote_ref: activeQuote ? quoteRefText(activeQuote.quote) : null }
         : {}),
     };
 
@@ -340,6 +412,8 @@ export default function PurchaseOrderEditor({
         received_multi: Number(l.received_multi) || 0,
         received_pks: Number(l.received_pks) || 0,
         unit_cost: Number(l.unit_cost) || 0,
+        // Needs migration 0131; only sent when the line is on a quote price.
+        ...(l.list_cost != null ? { list_cost: Number(l.list_cost) } : {}),
         // Only sent when set, so saving still works before the work-order column exists.
         ...(l.work_order_id ? { work_order_id: l.work_order_id } : {}),
       }));
@@ -756,6 +830,46 @@ export default function PurchaseOrderEditor({
         </label>
       </div>
 
+      {(quotes.length > 0 || quoteId) && (
+        <div
+          className={`mt-6 rounded-xl border-2 p-4 text-sm ${
+            activeQuote ? (quoteExpired ? "border-red-400 bg-red-50" : "border-amber-500 bg-amber-50") : "border-[var(--border)]"
+          }`}
+        >
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-semibold uppercase tracking-wide text-amber-900">Supplier pricing (quote)</span>
+              <select className="rounded-lg border border-[var(--border)] bg-white px-3 py-2" value={quoteId} onChange={(e) => chooseQuote(e.target.value)}>
+                <option value="">No quote – list prices</option>
+                {quotes
+                  .filter((q) => quoteIsCurrent(q.quote, form.order_date) || q.quote.id === quoteId)
+                  .map((q) => (
+                    <option key={q.quote.id} value={q.quote.id}>
+                      {quoteRefText(q.quote)}
+                      {q.quote.valid_to ? ` (valid to ${fmtDateAU(q.quote.valid_to)})` : ""}
+                      {!quoteIsCurrent(q.quote, form.order_date) ? " – EXPIRED" : ""}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <Link href="/dashboard/suppliers/pricing" className="text-xs text-accent hover:underline">
+              Manage supplier quotes
+            </Link>
+          </div>
+          {activeQuote ? (
+            <p className={`mt-2 ${quoteExpired ? "font-medium text-red-800" : "text-amber-900"}`}>
+              {quoteExpired
+                ? `This quote expired on ${fmtDateAU(activeQuote.quote.valid_to)} – the supplier will charge list price. Choose another quote or ask for it to be extended.`
+                : `"${quoteRefText(activeQuote.quote)}" prints on the PO so the supplier applies it. ${quotedLines} line(s) at quote price${
+                    quoteSaving > 0.005 ? `, saving ${fmtCurrency(quoteSaving)} on list (${fmtPct(quoteSaving / (listValue || 1))})` : ""
+                  }.`}
+            </p>
+          ) : (
+            <p className="mt-2 text-[var(--muted)]">This supplier has pricing quotes. Pick one to cost the lines at its prices and print its number on the PO.</p>
+          )}
+        </div>
+      )}
+
       <div className="mt-6">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold">Line items</h2>
@@ -804,7 +918,7 @@ export default function PurchaseOrderEditor({
                       onChange={(e) =>
                         updateLine(idx, {
                           part_id: e.target.value,
-                          unit_cost: partById[e.target.value]?.pack_cost_ex_gst ?? l.unit_cost,
+                          ...(partById[e.target.value] ? priceFor(e.target.value) : { unit_cost: l.unit_cost, list_cost: null }),
                         })
                       }
                     >
@@ -888,6 +1002,16 @@ export default function PurchaseOrderEditor({
                       value={l.unit_cost ?? 0}
                       onChange={(e) => updateLine(idx, { unit_cost: Number(e.target.value) })}
                     />
+                    {(() => {
+                      const d = discountOf(l.list_cost, l.unit_cost);
+                      if (l.list_cost == null) return null;
+                      return (
+                        <span className="mt-0.5 block text-right text-xs" title="Price-list price per pack">
+                          <span className="text-[var(--muted)] line-through">{fmtCurrency(Number(l.list_cost))}</span>
+                          {d && <span className="ml-1 font-medium text-green-700">{fmtPct(d.pct)} off</span>}
+                        </span>
+                      );
+                    })()}
                   </td>
                   <td className="px-3 py-2 text-right font-medium">{fmtCurrency(lineTotal(l))}</td>
                   {!siteDelivery && <td className="px-3 py-2">
@@ -939,6 +1063,12 @@ export default function PurchaseOrderEditor({
         <div className="mt-3 flex items-center justify-between rounded-xl border border-[var(--border)] bg-[#f2f0ec] p-3 text-sm">
           <span className="text-[var(--muted)]">{lineItems.length} line item(s)</span>
           <div className="flex flex-col items-end gap-0.5">
+            {quoteSaving > 0.005 && (
+              <div className="flex items-center gap-3 text-green-700">
+                <span>Saving vs list (quote {activeQuote?.quote.quote_number || purchaseOrder?.supplier_quote_ref || ""})</span>
+                <span>{fmtCurrency(quoteSaving)}</span>
+              </div>
+            )}
             <div className="flex items-center gap-3 text-[var(--muted)]">
               <span>Subtotal (ex GST)</span>
               <span className="text-[var(--text)]">{fmtCurrency(subtotal)}</span>

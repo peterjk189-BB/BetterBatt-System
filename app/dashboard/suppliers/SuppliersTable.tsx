@@ -175,9 +175,14 @@ export default function SuppliersTable({ initial, isAdmin }: { initial: Supplier
     <div>
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">Suppliers</h1>
-        <button onClick={openNew} className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white">
-          Add supplier
-        </button>
+        <div className="flex items-center gap-4">
+          <a href="/dashboard/suppliers/pricing" className="text-sm text-accent hover:underline">
+            Supplier pricing (quotes)
+          </a>
+          <button onClick={openNew} className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white">
+            Add supplier
+          </button>
+        </div>
       </div>
 
       <button

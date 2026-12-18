@@ -16,9 +16,12 @@ export type PoPdfInput = {
     notes: string | null;
     fuel_levy_type?: string | null;
     fuel_levy_value?: number | null;
+    // Supplier quote the order is placed under (migration 0131), e.g. "Quote 20080425 · Maple Living prices".
+    supplier_quote_ref?: string | null;
+    supplier_quote_valid_to?: string | null;
   };
   supplier: { name: string; address?: string | null } | null;
-  lines: { qty_pks: number; unit_cost: number | null; parts: { code: string | null; name: string } | null }[];
+  lines: { qty_pks: number; unit_cost: number | null; list_cost?: number | null; parts: { code: string | null; name: string } | null }[];
 };
 
 const money = (n: number) => n.toLocaleString("en-AU", { style: "currency", currency: "AUD" });
@@ -141,8 +144,37 @@ export async function buildPoPdf(input: PoPdfInput): Promise<Uint8Array> {
   box(M + w2 + gap, y, w2, "Site contact", contact, h2, true);
   y += h2 + 6;
 
-  // items table
-  const col = { code: M + 3, item: M + 27, pks: R - 58, unit: R - 32, total: R - 3 };
+  // supplier pricing reference banner: the quote number the supplier needs to apply the special prices
+  const quoteRef = po.supplier_quote_ref?.trim();
+  if (quoteRef) {
+    const bh = 15;
+    doc.setFillColor(255, 244, 229);
+    doc.setDrawColor(217, 130, 43);
+    doc.setLineWidth(0.6);
+    doc.roundedRect(M, y, R - M, bh, 2, 2, "FD");
+    doc.setLineWidth(0.2);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(6.8);
+    doc.setTextColor(138, 74, 15);
+    doc.text("SUPPLIER PRICING REFERENCE — PLEASE APPLY", M + 4, y + 5.4);
+    doc.setFontSize(11);
+    doc.setTextColor(0);
+    doc.text(quoteRef, M + 4, y + 11.2);
+    if (po.supplier_quote_valid_to) {
+      const [yy, mm, dd] = po.supplier_quote_valid_to.slice(0, 10).split("-");
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8.5);
+      doc.setTextColor(90, 58, 18);
+      doc.text(`Valid to ${dd}/${mm}/${yy}`, R - 4, y + 9.4, { align: "right" });
+    }
+    y += bh + 6;
+  }
+
+  // items table (with list price and discount columns when lines are on quote prices)
+  const showList = lines.some((l) => l.list_cost != null && Number(l.list_cost) > 0);
+  const col = showList
+    ? { code: M + 3, item: M + 27, pks: R - 80, list: R - 62, unit: R - 42, disc: R - 28, total: R - 3 }
+    : { code: M + 3, item: M + 27, pks: R - 58, list: 0, unit: R - 32, disc: 0, total: R - 3 };
   const tableHead = () => {
     doc.setFillColor(...GREY_BG);
     doc.roundedRect(M, y, R - M, 7, 1.5, 1.5, "F");
@@ -152,7 +184,13 @@ export async function buildPoPdf(input: PoPdfInput): Promise<Uint8Array> {
     doc.text("CODE", col.code, y + 4.6);
     doc.text("ITEM", col.item, y + 4.6);
     doc.text("PKS", col.pks, y + 4.6, { align: "right" });
-    doc.text("UNIT COST", col.unit, y + 4.6, { align: "right" });
+    if (showList) {
+      doc.text("LIST", col.list, y + 4.6, { align: "right" });
+      doc.text("QUOTE PRICE", col.unit, y + 4.6, { align: "right" });
+      doc.text("DISC", col.disc, y + 4.6, { align: "right" });
+    } else {
+      doc.text("UNIT COST", col.unit, y + 4.6, { align: "right" });
+    }
     doc.text("TOTAL", col.total, y + 4.6, { align: "right" });
     y += 7;
   };
@@ -179,7 +217,24 @@ export async function buildPoPdf(input: PoPdfInput): Promise<Uint8Array> {
     doc.setTextColor(0);
     doc.text(name, col.item, y + 5);
     doc.text(String(l.qty_pks), col.pks, y + 5, { align: "right" });
+    const list = l.list_cost != null ? Number(l.list_cost) : null;
+    if (showList && list) {
+      const ls = money(list);
+      doc.setTextColor(120, 120, 120);
+      doc.text(ls, col.list, y + 5, { align: "right" });
+      const lw = doc.getTextWidth(ls);
+      doc.setDrawColor(120, 120, 120);
+      doc.line(col.list - lw, y + 3.7, col.list, y + 3.7);
+      const cost = Number(l.unit_cost) || 0;
+      if (list > 0 && cost > 0 && list - cost > 0.00005) {
+        doc.setTextColor(31, 107, 58);
+        doc.text(`${(((list - cost) / list) * 100).toFixed(1)}%`, col.disc, y + 5, { align: "right" });
+      }
+      doc.setTextColor(0);
+      doc.setFont("helvetica", "bold");
+    }
     doc.text(money(Number(l.unit_cost) || 0), col.unit, y + 5, { align: "right" });
+    doc.setFont("helvetica", "normal");
     doc.setFont("helvetica", "bold");
     doc.text(money(lineTotal), col.total, y + 5, { align: "right" });
     y += rowH;
@@ -206,6 +261,8 @@ export async function buildPoPdf(input: PoPdfInput): Promise<Uint8Array> {
 
   // totals
   const t = poTotals(input);
+  const listValue = lines.reduce((s, l) => s + (Number(l.qty_pks) || 0) * (l.list_cost != null ? Number(l.list_cost) : Number(l.unit_cost) || 0), 0);
+  const saving = listValue - t.subtotal;
   const rows: [string, string, boolean][] = [["Subtotal (ex GST)", money(t.subtotal), false]];
   if (t.fuel > 0) {
     rows.push([`Fuel levy${po.fuel_levy_type === "percent" ? ` (${Number(po.fuel_levy_value)}%)` : ""} (ex GST)`, money(t.fuel), false]);
@@ -215,6 +272,15 @@ export async function buildPoPdf(input: PoPdfInput): Promise<Uint8Array> {
   if (y + th + 16 > 285) {
     doc.addPage();
     y = M;
+  }
+  if (quoteRef && saving > 0.005) {
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8.5);
+    doc.setTextColor(31, 107, 58);
+    doc.text(`Quote prices applied – ${money(saving)} below list (${((saving / listValue) * 100).toFixed(1)}%).`, M, y + 6.5);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(75, 85, 99);
+    doc.text("Please invoice at the quote prices shown.", M, y + 11);
   }
   const bw = 72;
   doc.setFillColor(...GREY_BG);
@@ -244,7 +310,7 @@ export async function buildPoPdf(input: PoPdfInput): Promise<Uint8Array> {
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
   doc.setTextColor(156, 163, 175);
-  doc.text("Better Batt Insulation", M, y + 5);
+  doc.text(quoteRef ? `Please quote PO ${po.po_number || ""} and ${quoteRef.split(" · ")[0]} on the docket and invoice.` : "Better Batt Insulation", M, y + 5);
   doc.text("Received by: ______________________", R, y + 5, { align: "right" });
 
   return new Uint8Array(doc.output("arraybuffer"));
